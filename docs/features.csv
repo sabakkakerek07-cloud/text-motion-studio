@@ -1,0 +1,32 @@
+feature,area,priority,original,clone,notes
+Новое видео из галереи,home,must,yes,yes,
+Черновики с видео (продолжить),home,must,yes,yes,IndexedDB
+Превью с текстом поверх видео,editor,must,yes,yes,
+Транспорт: play/undo/redo,editor,must,yes,yes,
+Линейка времени,timeline,should,yes,yes,
+Дорожка видео,timeline,must,yes,yes,
+Клипы текста по дорожкам,timeline,must,yes,yes,
+Перемотка свайпом по таймлайну,timeline,must,yes,yes,
+Обрезка клипа за края,timeline,must,yes,yes,
+Перенос клипа,timeline,must,yes,yes,
+Разделить клип по линии,timeline,should,yes,yes,
+Рамка выделения с кнопками на превью,editor,must,yes,yes,
+Масштаб+поворот угловой ручкой,editor,must,yes,yes,
+Перетаскивание текста пальцем,editor,must,yes,yes,
+Шторка: ввод текста,text,must,yes,yes,
+Вкладка шрифтов плитками,text,must,yes,yes,
+Вкладка стилей (цвет/обводка/тень),text,must,yes,yes,
+Вкладка эффектов,text,should,yes,yes,наши: свечение/тень
+Анимации: Ввод плитками с превью,text,must,yes,yes,
+Анимации: Вывод,text,should,yes,yes,наш fadeOut
+Шаблоны стиля,text,should,yes,yes,
+Копия текста,editor,must,yes,yes,
+Удалить текст,editor,must,yes,yes,
+Экспорт MP4,export,must,yes,yes,
+Выбор качества в чипе,export,should,yes,yes,
+ИИ-функции,ai,could,yes,skip,не наш продукт
+Звук/музыка,audio,could,yes,skip,не нужно пользователю
+Стикеры/фильтры/наложение,fx,could,yes,skip,не нужно пользователю
+Масштаб и поворот двумя пальцами,editor,should,yes,yes,
+Форма строки: дуга/круг/овал/стена 3D,text,could,no,yes,"наше, нет в CapCut"
+"Покадровые анимации букв (отскок, задержка)",text,could,no,yes,наше
