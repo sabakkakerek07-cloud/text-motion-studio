@@ -256,8 +256,13 @@
     const fps = [24, 25, 30, 50, 60].reduce((best, f) => (Math.abs(f - S.fps) < Math.abs(best - S.fps) ? f : best), 30);
     $('expFps').value = String(fps);
     $('expModal').hidden = false;
+    if (root.TMSMotion) root.TMSMotion.modalIn($('expModal'));
   }
-  function closeExport() { if (!busy) $('expModal').hidden = true; }
+  function closeExport() {
+    if (busy) return;
+    const m = $('expModal');
+    if (root.TMSMotion) root.TMSMotion.modalOut(m, () => { m.hidden = true; }); else m.hidden = true;
+  }
 
   async function startExport() {
     if (busy) return;

@@ -6,5 +6,6 @@ import './js/mbmux.js';
 import './js/source.js';
 import './js/export.js';
 import './js/icons.js';
+import './js/motion.js';
 import './js/drafts.js';
 import './js/mobile.js';

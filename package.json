@@ -12,6 +12,8 @@
     "vite": "^7.0.0"
   },
   "dependencies": {
+    "animejs": "^5.1.0",
+    "cupertino-pane": "^1.5.4",
     "idb": "^8.0.4",
     "mediabunny": "^1.66.8",
     "zundo": "^2.3.0",

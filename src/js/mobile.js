@@ -6,7 +6,7 @@
   const TMS = root.TMS, st = TMS.store, S = st.S, LW = TMS.LOGICAL_W;
   const $ = (id) => root.document.getElementById(id);
   const clamp = TMS.clamp;
-  const D = root.TMSDrafts, I = root.TMSIcons;
+  const D = root.TMSDrafts, I = root.TMSIcons, M = root.TMSMotion;
   const h = (tag, cls, text) => { const e = root.document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 
   // ---------- элементы ----------
@@ -40,8 +40,11 @@
     toastTimer = setTimeout(() => { t.hidden = true; }, 2400);
   }
   const mmss = (t) => { const s = Math.max(0, Math.floor(t + 1e-6)); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
+  let curScreen = '';
   function show(id) {
+    const prev = curScreen; curScreen = id;
     for (const s of root.document.querySelectorAll('.screen')) s.classList.toggle('active', s.id === id);
+    if (prev && prev !== id) M.screenIn($(id), id === 'editor' ? 1 : -1);
     if (id === 'editor') { layout(); refresh(); }
     if (id === 'home') renderDrafts();
   }
@@ -214,14 +217,14 @@
     if (sheetOpen) closeSheet();
     if (clock >= dur() - 0.03) seekTo(0);
     playing = true;
-    btnPlay.dataset.ic = 'pause'; I.apply(btnPlay);
+    btnPlay.dataset.ic = 'pause'; I.apply(btnPlay); M.pop(btnPlay);
     if (media.file) { video.muted = false; video.currentTime = clock; video.play().catch(() => { video.muted = true; video.play().catch(() => {}); }); }
     refreshSel();
   }
   function pause() {
     if (!playing) return;
     playing = false;
-    btnPlay.dataset.ic = 'play'; I.apply(btnPlay);
+    btnPlay.dataset.ic = 'play'; I.apply(btnPlay); M.pop(btnPlay);
     if (media.file) video.pause();
     dirty = true; refreshSel();
   }
@@ -514,6 +517,7 @@
     b.onclick = fn;
     return b;
   }
+  let toolMode = '';
   function buildToolbar() {
     const items = [];
     if (sel()) {
@@ -531,6 +535,8 @@
     }
     toolBar.replaceChildren(...items);
     I.apply(toolBar);
+    const mode = sel() ? 'sel' : 'none';
+    if (mode !== toolMode) { if (toolMode) M.stagger(toolBar.children); toolMode = mode; }
   }
   function addText() {
     const start = clamp(clock, 0, Math.max(0, dur() - 0.5));
@@ -567,7 +573,9 @@
     sheetTab = tab || sheetTab;
     textInput.value = l.text || '';
     wasEmptyText = !l.text;
+    const wasHidden = sheet.hidden;
     sheet.hidden = false; $('sheetBackdrop').hidden = false;
+    if (wasHidden) { M.resetInk($('sheetTabs')); M.sheetIn(sheet); }
     renderSheet();
     refreshSel();
     if (focusInput) setTimeout(() => { textInput.focus(); textInput.select(); }, 30);
@@ -577,7 +585,8 @@
     const l = sel();
     textInput.blur();
     sheetOpen = false;
-    sheet.hidden = true; $('sheetBackdrop').hidden = true;
+    $('sheetBackdrop').hidden = true;
+    M.sheetOut(sheet, () => { if (!sheetOpen) sheet.hidden = true; });
     stopTilePreview();
     // пустой текст после правки не оставляем
     if (l && !String(l.text || '').trim()) {
@@ -588,6 +597,7 @@
     buildToolbar(); refreshSel();
   }
   $('btnSheetDone').onclick = closeSheet;
+  M.bindSheetDrag($('sheetGrab'), sheet, closeSheet);
   $('sheetBackdrop').onclick = closeSheet;
   textInput.addEventListener('input', () => {
     const l = sel(); if (!l) return;
@@ -728,6 +738,7 @@
     stopTilePreview();
     sheetBody.replaceChildren();
     for (const b of $('sheetTabs').querySelectorAll('button')) b.classList.toggle('on', b.dataset.tab === sheetTab);
+    M.moveInk($('sheetTabs'));
     if (!l) return;
     const p = sheetBody;
 
