@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#141414">
+<title>Text Motion Studio</title>
+<link rel="icon" href="./icon-192.png">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./icon-180.png">
+  <script type="module" crossorigin src="./assets/index-CPyN49T_.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-DicnuvvL.css">
+</head>
+<body>
+
+<!-- ========== ГЛАВНАЯ ========== -->
+<section id="home" class="screen active">
+  <header class="homeHead">
+    <div class="homeTitle">Text Motion</div>
+  </header>
+  <button class="newCard" id="btnNewVideo">
+    <span class="newIc" data-ic="plus"></span>
+    <span class="newLabel">Новое видео</span>
+  </button>
+  <div class="secTitle" id="draftsTitle">Черновики</div>
+  <div class="drafts" id="drafts"></div>
+  <div class="homeEmpty" id="homeEmpty">Здесь появятся твои проекты. Они сохраняются вместе с видео.</div>
+</section>
+
+<!-- ========== РЕДАКТОР ========== -->
+<section id="editor" class="screen">
+  <header class="topBar">
+    <button class="iconBtn" id="btnHome" aria-label="Закрыть" data-ic="x"></button>
+    <div class="topSpacer"></div>
+    <button class="qualityChip" id="btnQuality">1080p <span data-ic="chevronDown"></span></button>
+    <button class="exportBtn" id="btnExport">Экспорт</button>
+  </header>
+
+  <div class="stage" id="stage">
+    <canvas id="canvas"></canvas>
+    <div class="selBox" id="selBox" hidden>
+      <button class="hBtn hTL" id="hDelete" aria-label="Удалить" data-ic="x"></button>
+      <button class="hBtn hTR" id="hEdit" aria-label="Изменить текст" data-ic="pencil"></button>
+      <button class="hBtn hBL" id="hCopy" aria-label="Копия" data-ic="copy"></button>
+      <button class="hBtn hBR" id="hRotate" aria-label="Масштаб и поворот" data-ic="rotate"></button>
+    </div>
+  </div>
+
+  <div class="transport">
+    <button class="iconBtn" id="btnFull" aria-label="Во весь экран" data-ic="maximize"></button>
+    <button class="playBtn" id="btnPlay" aria-label="Воспроизвести" data-ic="play"></button>
+    <div class="undoGroup">
+      <button class="iconBtn" id="btnUndo" aria-label="Отменить" data-ic="undo"></button>
+      <button class="iconBtn" id="btnRedo" aria-label="Повторить" data-ic="redo"></button>
+    </div>
+  </div>
+
+  <div class="timeline" id="timeline">
+    <div class="timeLabel"><span id="clock">00:00</span> / <span id="clockTotal">00:00</span></div>
+    <div class="tlTrack" id="tlTrack">
+      <div class="ruler" id="ruler"></div>
+      <div class="row videoRow" id="videoRow"></div>
+      <div class="textRows" id="textRows"></div>
+      <button class="addTextRow" id="btnAddTextRow"><span data-ic="plus"></span> Добавить текст</button>
+    </div>
+    <div class="playhead"></div>
+  </div>
+
+  <nav class="toolBar" id="toolBar"></nav>
+</section>
+
+<!-- ========== ШТОРКА ТЕКСТА ========== -->
+<div class="sheetBackdrop" id="sheetBackdrop" hidden></div>
+<section class="sheet" id="sheet" hidden>
+  <div class="grabber" id="sheetGrab"></div>
+  <div class="sheetInput">
+    <input id="textInput" type="text" placeholder="Введите текст" autocomplete="off" autocorrect="off" enterkeyhint="done">
+    <button class="doneBtn" id="btnSheetDone" aria-label="Готово" data-ic="check"></button>
+  </div>
+  <div class="sheetTabs" id="sheetTabs">
+    <button data-tab="templates">Шаблоны</button>
+    <button data-tab="fonts">Шрифты</button>
+    <button data-tab="styles">Стили</button>
+    <button data-tab="fx">Эффекты</button>
+    <button data-tab="anim">Анимации</button>
+    <button data-tab="shape">Форма</button>
+  </div>
+  <div class="sheetBody" id="sheetBody"></div>
+</section>
+
+<div class="toast" id="toast" hidden></div>
+
+<!-- скрытые элементы -->
+<input type="file" id="fileVideo" accept="video/*" hidden>
+<input type="file" id="fileFont" hidden>
+<video id="video" playsinline webkit-playsinline preload="auto" style="position:fixed;left:-9999px;top:0;width:2px;height:2px"></video>
+
+<div class="modal" id="expModal" hidden>
+  <div class="modalBox">
+    <div class="modalHead">
+      <span>Экспорт видео</span>
+      <button id="expClose" class="icon" title="Закрыть">×</button>
+    </div>
+    <div class="formGrid">
+      <label>Режим
+        <select id="expMode">
+          <option value="precise">Покадровый (точный, рекомендуется)</option>
+          <option value="live">Быстрый (в реальном времени)</option>
+        </select>
+      </label>
+      <label>Разрешение
+        <select id="expRes">
+          <option value="720">720p</option>
+          <option value="1080" selected>1080p</option>
+          <option value="original">Как в исходнике</option>
+          <option value="2160">4K (медленно)</option>
+        </select>
+      </label>
+      <label>Частота кадров
+        <select id="expFps">
+          <option>24</option><option>25</option><option selected>30</option><option>50</option><option>60</option>
+        </select>
+      </label>
+      <label>Битрейт
+        <select id="expBitrate">
+          <option value="8">8 Мбит/с</option>
+          <option value="16" selected>16 Мбит/с</option>
+          <option value="30">30 Мбит/с</option>
+        </select>
+      </label>
+      <label class="check"><input id="expAudio" type="checkbox" checked> Оставить звук</label>
+    </div>
+    <progress id="expProgress" max="1" value="0"></progress>
+    <div class="muted" id="expText"></div>
+    <div class="error" id="expError"></div>
+    <div class="modalActions">
+      <button id="expStart" class="primary">Начать экспорт</button>
+      <button id="expCancel" hidden>Отмена</button>
+    </div>
+    <div id="expResult" class="expResult"></div>
+  </div>
+</div>
+
+<script>if ('serviceWorker' in navigator && window.isSecureContext && location.protocol !== 'file:') navigator.serviceWorker.register('./sw.js').catch(() => {});</script>
+</body>
+</html>
