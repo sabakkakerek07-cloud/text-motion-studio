@@ -410,7 +410,7 @@
         const t = x / pps;
         let best = thumbs[0];
         for (const th of thumbs) if (Math.abs(th.t - t) < Math.abs(best.t - t)) best = th;
-        const img = h('img'); img.src = best.url; img.style.width = tw + 'px'; vc.append(img);
+        const img = h('img'); img.alt = ''; img.src = best.url; img.style.width = tw + 'px'; vc.append(img);
       }
     }
     if (!media.file) { vc.style.background = '#2a2a2e'; vc.style.color = '#9a9a9f'; vc.append(h('span', '', '')); }
@@ -419,7 +419,7 @@
     // текст
     const { map, count } = lanesOf(S.layers);
     textRows.replaceChildren();
-    textRows.style.height = (count ? count * LANE - 8 : 0) + 'px';
+    textRows.style.height = (count ? count * LANE - 4 : 0) + 'px';
     for (const l of S.layers) {
       const c = h('div', 'textClip' + (l.id === S.selectedId ? ' sel' : ''));
       c.dataset.id = l.id;
@@ -514,6 +514,7 @@
     const b = h('button', 'tool' + (cls ? ' ' + cls : ''));
     const ic = h('span'); ic.dataset.ic = icon;
     b.append(ic, h('span', '', label));
+    if (!label) b.setAttribute('aria-label', 'Назад');
     b.onclick = fn;
     return b;
   }
@@ -624,6 +625,7 @@
 
   // контролы
   function set(patch) { const l = sel(); if (l) setLive(l.id, patch); }
+  let sliderN = 0;
   function slider(parent, label, key, min, max, step, unit) {
     const l = sel();
     const row = h('div', 'sl');
@@ -631,7 +633,11 @@
     const fmt = (v) => (step < 1 ? Number(v).toFixed(step < 0.1 ? 2 : 1) : Math.round(v)) + (unit || '');
     const out = h('output', '', fmt(l[key]));
     inp.addEventListener('input', () => { out.textContent = fmt(inp.value); set({ [key]: Number(inp.value) }); });
-    row.append(h('label', '', label), inp, out);
+    const id = 'sl-' + key + '-' + sliderN++;
+    inp.id = id;
+    const lab = h('label', '', label); lab.htmlFor = id;
+    inp.setAttribute('aria-label', label);
+    row.append(lab, inp, out);
     parent.append(row);
     return inp;
   }
@@ -655,7 +661,7 @@
       row.append(b);
     }
     const custom = h('label', 'swatch custom' + (COLORS.includes(String(l[key]).toLowerCase()) ? '' : ' on'));
-    const inp = h('input'); inp.type = 'color'; inp.value = /^#[0-9a-f]{6}$/i.test(l[key]) ? l[key] : '#ffffff';
+    const inp = h('input'); inp.type = 'color'; inp.setAttribute('aria-label', 'Свой цвет'); inp.value = /^#[0-9a-f]{6}$/i.test(l[key]) ? l[key] : '#ffffff';
     inp.addEventListener('input', () => set({ [key]: inp.value }));
     custom.append(inp);
     row.append(custom);

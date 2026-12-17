@@ -1,0 +1,38 @@
+/* Токены дизайна. Единственное место, где живут «сырые» значения.
+ * Основа: Apple HIG (зоны 44 pt, текст 12–17 pt), Material 3 (скорости и кривые анимаций),
+ * шкала отступов с шагом 4 px (как в Open Props), цвета — роли из Radix Colors (тёмная серая шкала + бирюза + оранжевый).
+ * Контраст проверен: основной текст по WCAG ≥ 4.5:1 и APCA |Lc| ≥ 60 (tests/design_audit.py). */
+:root {
+  /* Цвет: поверхности (чем выше — тем светлее) */
+  --bg: #141414; --surface: #1c1c1c; --surface-2: #262626; --tile: #333436; --border: #2e2f31;
+  /* Цвет: текст */
+  --text: #f2f2f2;          /* основной */
+  --text-2: #b8b8be;        /* вторичный: подписи, неактивные вкладки (Lc ≥ 60 на всех поверхностях) */
+  --text-3: #8a8a90;        /* только декор: линейка, пустые состояния, неактивные значки */
+  --muted: var(--text-2);   /* старое имя */
+  /* Цвет: акценты. Бирюза — действия. Оранжевый — только клипы на таймлайне. */
+  --accent: #00c8dc; --on-accent: #06161a;
+  --clip: #b85600; --on-clip: #fff;
+  --danger: #ff5a5a;
+  --stage: #202127; --handle-bg: #0f0f10; --white: #fff; --video-bg: #e9e9ec; --grip: #8a8a8a;
+  --card-1: #e9f7fa; --card-2: #cdeef4; --on-card: #0d1416;
+  --scrim: rgba(0, 0, 0, .55); --toast-bg: rgba(40, 40, 44, .96);
+
+  /* Отступы: шаг 4 */
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 20px; --s-6: 24px; --s-8: 32px; --s-12: 48px;
+  /* Текст (подмножество iOS Text Styles; не мельче 12) */
+  --fs-xs: 12px; --fs-sm: 13px; --fs-md: 15px; --fs-input: 16px; --fs-lg: 17px; --fs-xl: 22px; --fs-2xl: 28px;
+  /* Радиусы */
+  --r-xs: 4px; --r-sm: 8px; --r-md: 12px; --r-lg: 16px; --r-xl: 20px; --r-full: 999px;
+  /* Размеры */
+  --hit: 44px;               /* минимальная зона нажатия (Apple HIG) */
+  --topbar: 48px; --transport: 48px; --timeline: 272px; --clip-h: 44px; --lane-gap: 4px;
+  --st: env(safe-area-inset-top, 0px); --sb: env(safe-area-inset-bottom, 0px);
+
+  /* Движение (Material 3): короткие 100–200, средние 250–400; вход дольше выхода */
+  --d-1: 100ms; --d-2: 140ms; --d-3: 200ms; --d-4: 250ms; --d-5: 300ms; --d-6: 400ms;
+  --ease: cubic-bezier(.2, .8, .2, 1);            /* как раньше: для нажатий */
+  --ease-standard: cubic-bezier(.2, 0, 0, 1);
+  --ease-enter: cubic-bezier(.05, .7, .1, 1);
+  --ease-exit: cubic-bezier(.3, 0, .8, .15);
+}

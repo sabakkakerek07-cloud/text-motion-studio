@@ -14,7 +14,7 @@
 <body>
 
 <!-- ========== ГЛАВНАЯ ========== -->
-<section id="home" class="screen active">
+<main id="home" class="screen active">
   <header class="homeHead">
     <div class="homeTitle">Text Motion</div>
   </header>
@@ -25,10 +25,10 @@
   <div class="secTitle" id="draftsTitle">Черновики</div>
   <div class="drafts" id="drafts"></div>
   <div class="homeEmpty" id="homeEmpty">Здесь появятся твои проекты. Они сохраняются вместе с видео.</div>
-</section>
+</main>
 
 <!-- ========== РЕДАКТОР ========== -->
-<section id="editor" class="screen">
+<main id="editor" class="screen">
   <header class="topBar">
     <button class="iconBtn" id="btnHome" aria-label="Закрыть" data-ic="x"></button>
     <div class="topSpacer"></div>
@@ -67,11 +67,11 @@
   </div>
 
   <nav class="toolBar" id="toolBar"></nav>
-</section>
+</main>
 
 <!-- ========== ШТОРКА ТЕКСТА ========== -->
 <div class="sheetBackdrop" id="sheetBackdrop" hidden></div>
-<section class="sheet" id="sheet" hidden>
+<section class="sheet" id="sheet" role="dialog" aria-label="Редактирование текста" hidden>
   <div class="grabber" id="sheetGrab"></div>
   <div class="sheetInput">
     <input id="textInput" type="text" placeholder="Введите текст" autocomplete="off" autocorrect="off" enterkeyhint="done">
@@ -88,14 +88,14 @@
   <div class="sheetBody" id="sheetBody"></div>
 </section>
 
-<div class="toast" id="toast" hidden></div>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
 <!-- скрытые элементы -->
 <input type="file" id="fileVideo" accept="video/*" hidden>
 <input type="file" id="fileFont" hidden>
-<video id="video" playsinline webkit-playsinline preload="auto" style="position:fixed;left:-9999px;top:0;width:2px;height:2px"></video>
+<video aria-hidden="true" id="video" playsinline webkit-playsinline preload="auto" style="position:fixed;left:-9999px;top:0;width:2px;height:2px"></video>
 
-<div class="modal" id="expModal" hidden>
+<div class="modal" id="expModal" role="dialog" aria-modal="true" aria-label="Экспорт видео" hidden>
   <div class="modalBox">
     <div class="modalHead">
       <span>Экспорт видео</span>
