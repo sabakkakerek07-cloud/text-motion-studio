@@ -10,8 +10,8 @@
 <link rel="icon" href="./icon-192.png">
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" href="./icon-180.png">
-  <script type="module" crossorigin src="./assets/index-BNksVLs2.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-C_9lbZ3l.css">
+  <script type="module" crossorigin src="./assets/index-SFTyGKx3.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-086dAatC.css">
 </head>
 <body>
 
@@ -51,7 +51,11 @@
 
   <div class="transport">
     <button class="iconBtn" id="btnFull" aria-label="Во весь экран" data-ic="maximize"></button>
-    <button class="playBtn" id="btnPlay" aria-label="Воспроизвести" data-ic="play"></button>
+    <div class="playGroup">
+      <button class="iconBtn" id="btnPrev" aria-label="Кадр назад" data-ic="chevronLeft"></button>
+      <button class="playBtn" id="btnPlay" aria-label="Воспроизвести" data-ic="play"></button>
+      <button class="iconBtn" id="btnNext" aria-label="Кадр вперёд" data-ic="chevronRight"></button>
+    </div>
     <div class="undoGroup">
       <button class="iconBtn" id="btnUndo" aria-label="Отменить" data-ic="undo"></button>
       <button class="iconBtn" id="btnRedo" aria-label="Повторить" data-ic="redo"></button>
@@ -60,6 +64,7 @@
 
   <div class="timeline" id="timeline">
     <div class="timeLabel"><span id="clock">00:00</span> / <span id="clockTotal">00:00</span></div>
+    <canvas class="tlCanvas" id="tlCanvas"></canvas>
     <div class="tlTrack" id="tlTrack">
       <div class="ruler" id="ruler"></div>
       <div class="row videoRow" id="videoRow"></div>
