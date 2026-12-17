@@ -37,6 +37,7 @@
   </header>
 
   <div class="stage" id="stage">
+    <video id="video" aria-hidden="true" playsinline webkit-playsinline preload="auto" disablepictureinpicture disableremoteplayback></video>
     <canvas id="canvas"></canvas>
     <div class="selBox" id="selBox" hidden>
       <button class="hBtn hTL" id="hDelete" aria-label="Удалить" data-ic="x"></button>
@@ -61,6 +62,7 @@
       <div class="ruler" id="ruler"></div>
       <div class="row videoRow" id="videoRow"></div>
       <div class="textRows" id="textRows"></div>
+      <div class="snapLine" id="snapLine" hidden></div>
       <button class="addTextRow" id="btnAddTextRow"><span data-ic="plus"></span> Добавить текст</button>
     </div>
     <div class="playhead"></div>
@@ -93,7 +95,6 @@
 <!-- скрытые элементы -->
 <input type="file" id="fileVideo" accept="video/*" hidden>
 <input type="file" id="fileFont" hidden>
-<video aria-hidden="true" id="video" playsinline webkit-playsinline preload="auto" style="position:fixed;left:-9999px;top:0;width:2px;height:2px"></video>
 
 <div class="modal" id="expModal" role="dialog" aria-modal="true" aria-label="Экспорт видео" hidden>
   <div class="modalBox">

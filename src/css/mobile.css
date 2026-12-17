@@ -44,6 +44,8 @@ input[type=text] { font: inherit; color: var(--text); background: transparent; b
 
 .stage { position: relative; flex: 1; min-height: 0; overflow: hidden; touch-action: none; }
 #canvas { position: absolute; display: block; background: var(--stage); }
+#video { position: absolute; display: block; object-fit: fill; background: var(--handle-bg); pointer-events: none; }
+.stage.hasVideo #canvas { background: transparent; }
 .selBox { position: absolute; left: 0; top: 0; border: 1.5px solid rgba(255,255,255,.95); box-shadow: 0 0 0 1px rgba(0,0,0,.25);
   transform-origin: 0 0; touch-action: none; }
 .hBtn { position: absolute; width: 32px; height: 32px; border-radius: 50%; background: var(--handle-bg); color: var(--white);
@@ -208,3 +210,5 @@ input[type=text] { font: inherit; color: var(--text); background: transparent; b
 
 .check { display: flex; align-items: center; gap: var(--s-3); min-height: var(--hit); color: var(--text); font-size: var(--fs-md); }
 .check input { width: 24px; height: 24px; accent-color: var(--accent); flex: none; }
+
+.snapLine { position: absolute; top: 24px; bottom: 0; width: 2px; margin-left: -1px; background: var(--accent); pointer-events: none; z-index: 3; }

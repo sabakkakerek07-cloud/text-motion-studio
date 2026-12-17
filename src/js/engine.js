@@ -366,7 +366,9 @@
     const sx = cv.width / env.logicalW, sy = cv.height / env.logicalH;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;
-    if (env.video && env.videoReady) {
+    if (opts && opts.clear) {
+      ctx.clearRect(0, 0, cv.width, cv.height); // видео показывает сам <video> под холстом
+    } else if (env.video && env.videoReady) {
       ctx.drawImage(env.video, 0, 0, cv.width, cv.height);
     } else {
       ctx.fillStyle = '#202127';

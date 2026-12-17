@@ -155,6 +155,7 @@
       toast(e.message);
       return;
     }
+    stage.classList.add('hasVideo');
     media.file = file; media.duration = video.duration; media.width = video.videoWidth; media.height = video.videoHeight;
     env.logicalH = LW * media.height / Math.max(1, media.width);
     S.hasVideo = true; S.videoName = file.name; S.duration = video.duration; S.fps = S.fps || 30;
@@ -194,38 +195,72 @@
     v.removeAttribute('src');
   }
 
-  let seekBusy = false, seekWant = null;
-  function seekVideo(t) {
+  // перемотка: за раз один запрос, промежуточные отбрасываются — видео успевает за пальцем
+  // во время свайпа — быстрая перемотка к ближайшему ключевому кадру (Safari), после — точная
+  let seekBusy = false, seekWant = null, seekFast = false, seekTarget = 0;
+  function seekVideo(t, fast) {
     if (!media.file) return;
     seekWant = Math.min(t, Math.max(0, media.duration - 0.001));
+    seekFast = !!fast && typeof video.fastSeek === 'function';
     if (seekBusy) return;
-    seekBusy = true;
-    video.currentTime = seekWant;
+    startSeek();
+  }
+  function startSeek() {
+    seekBusy = true; seekTarget = seekWant;
+    if (seekFast) video.fastSeek(seekWant); else video.currentTime = seekWant;
     seekWant = null;
   }
-  video.addEventListener('seeked', () => { seekBusy = false; if (seekWant != null) seekVideo(seekWant); dirty = true; });
-  video.addEventListener('ended', () => pause());
+  video.addEventListener('seeked', () => {
+    seekBusy = false;
+    if (seekWant != null && !playing) startSeek(); else seekWant = null;
+    dirty = true;
+  });
+  video.addEventListener('ended', () => { if (playing) { clock = dur(); pause(); placeTrack(); } });
 
-  function seekTo(t) {
+  // часы воспроизведения: опорная точка + прошедшее время; видео подтягивает их, если разошлись
+  let anchorT = 0, anchorNow = 0;
+  const nowMs = () => root.performance.now();
+  function reanchor(t) { anchorT = t; anchorNow = nowMs(); }
+  function playClock() {
+    let t = anchorT + (nowMs() - anchorNow) / 1000;
+    if (media.file) {
+      if (video.seeking || video.paused || video.readyState < 3) { reanchor(clock); return clock; } // ждём видео, текст не убегает
+      const vt = video.currentTime;
+      if (Math.abs(vt - t) > 0.12) { reanchor(vt); t = vt; }
+    }
+    return Math.max(clock, t); // назад во время проигрывания не прыгаем
+  }
+
+  function seekTo(t, fast) {
     previewing = false;
     clock = clamp(t, 0, dur());
-    if (!playing) seekVideo(clock);
+    if (!playing) seekVideo(clock, fast);
     dirty = true;
     placeTrack();
   }
   function play() {
     if (sheetOpen) closeSheet();
-    if (clock >= dur() - 0.03) seekTo(0);
+    stopFling();
+    previewing = false;
+    if (clock >= dur() - 0.03) clock = 0;
     playing = true;
-    btnPlay.dataset.ic = 'pause'; I.apply(btnPlay); M.pop(btnPlay);
-    if (media.file) { video.muted = false; video.currentTime = clock; video.play().catch(() => { video.muted = true; video.play().catch(() => {}); }); }
-    refreshSel();
+    btnPlay.dataset.ic = 'pause'; btnPlay.setAttribute('aria-label', 'Пауза'); I.apply(btnPlay); M.pop(btnPlay);
+    reanchor(clock);
+    if (media.file) {
+      // видео уже стоит (или уже едет) на этой точке — не перематываем заново
+      const at = seekBusy && seekWant == null && !seekFast ? seekTarget : video.currentTime;
+      if (seekWant != null || seekFast || Math.abs(at - clock) > 0.04) { seekBusy = true; seekTarget = clock; video.currentTime = clock; }
+      seekWant = null;
+      video.muted = false;
+      video.play().catch(() => { video.muted = true; video.play().catch(() => { pause(); toast('Браузер не дал запустить видео. Нажми ещё раз.'); }); });
+    }
+    dirty = true; placeTrack(); refreshSel();
   }
   function pause() {
     if (!playing) return;
     playing = false;
-    btnPlay.dataset.ic = 'play'; I.apply(btnPlay); M.pop(btnPlay);
-    if (media.file) video.pause();
+    btnPlay.dataset.ic = 'play'; btnPlay.setAttribute('aria-label', 'Воспроизвести'); I.apply(btnPlay); M.pop(btnPlay);
+    if (media.file) { video.pause(); seekVideo(clock); } // кадр видео ровно там же, где текст
     dirty = true; refreshSel();
   }
 
@@ -240,6 +275,7 @@
     const dpr = Math.min(root.devicePixelRatio || 1, 2);
     cssW = w; cssH = hh; offX = Math.round((r.width - w) / 2); offY = Math.round((r.height - hh) / 2);
     Object.assign(canvas.style, { width: w + 'px', height: hh + 'px', left: offX + 'px', top: offY + 'px' });
+    Object.assign(video.style, { width: w + 'px', height: hh + 'px', left: offX + 'px', top: offY + 'px' });
     canvas.width = Math.round(w * dpr); canvas.height = Math.round(hh * dpr);
     env.pixelScale = canvas.width / LW;
     dirty = true; tlDirty = true;
@@ -254,7 +290,7 @@
     if (l && !playing && !previewing && (sheetOpen || (gesture && gesture.type !== 'none'))) {
       layers = S.layers.map((q) => (q.id === l.id ? Object.assign({}, q, { start: clock - 30, end: Math.max(q.end, clock + 1), fadeOut: 0 }) : q));
     }
-    TMS.renderFrame(env, layers, clock, {});
+    TMS.renderFrame(env, layers, clock, { clear: !!media.file });
   }
   // точка экрана -> логические координаты кадра
   function toLogical(cx, cy) {
@@ -296,6 +332,7 @@
     if (btn && btn.id !== 'hRotate') return; // кнопки обрабатывают клик сами
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     try { stage.setPointerCapture(e.pointerId); } catch (err) { /* касание уже завершено */ }
+    stopFling();
     if (playing) pause();
     const l = sel();
     if (pts.size === 2 && l) {
@@ -443,6 +480,36 @@
     clockEl.textContent = mmss(clock);
   }
 
+  // инерция после свайпа, как в iOS: скорость гаснет плавно, касание останавливает
+  let fling = null;
+  const DECEL = 0.998; // за миллисекунду (UIScrollView, обычная прокрутка)
+  function stopFling() { if (fling) { fling = null; seekVideo(clock); } }
+  function stepFling(now) {
+    if (!fling) return;
+    const ms = Math.min(50, now - fling.last); fling.last = now;
+    const k = Math.pow(DECEL, ms);
+    const dx = fling.v * (1 - k) / (1 - DECEL) ; // путь за интервал с учётом затухания
+    fling.v *= k;
+    const t = clamp(clock - dx / pps, 0, dur());
+    const hitEdge = t <= 0 || t >= dur();
+    seekTo(t, true);
+    if (hitEdge || Math.abs(fling.v) < 0.02) { fling = null; seekVideo(clock); }
+  }
+  // притяжение к краям: курсор, начало/конец, края других клипов (10 px)
+  const snapLine = $('snapLine');
+  function snapTime(t, ignoreId) {
+    const lim = 10 / pps;
+    let best = null, bd = lim;
+    const cands = [0, dur(), clock];
+    for (const q of S.layers) if (q.id !== ignoreId) cands.push(q.start, q.end);
+    for (const c of cands) { const d = Math.abs(c - t); if (d < bd) { bd = d; best = c; } }
+    return best;
+  }
+  function showSnap(t) {
+    if (t == null) { snapLine.hidden = true; return; }
+    snapLine.hidden = false; snapLine.style.left = t * pps + 'px';
+  }
+
   // жесты таймлайна: свайп — перемотка, тап по клипу — выбор, клип выделен — перенос, края — обрезка, два пальца — масштаб
   const tpts = new Map();
   let tg = null;
@@ -450,6 +517,8 @@
     if (e.target.closest('#btnAddTextRow')) return;
     tpts.set(e.pointerId, e.clientX);
     try { timeline.setPointerCapture(e.pointerId); } catch (err) { /* касание уже завершено */ }
+    const wasFling = !!fling;
+    stopFling();
     if (playing) pause();
     if (tpts.size === 2) {
       const [a, b] = [...tpts.values()];
@@ -460,15 +529,15 @@
     const trim = e.target.closest('.trim'), clip = e.target.closest('.textClip');
     if (trim && clip) {
       const l = layerById(clip.dataset.id);
-      tg = { type: 'trim', id: l.id, edge: trim.dataset.edge, x: e.clientX, s0: l.start, e0: l.end, moved: false };
+      tg = { type: 'trim', id: l.id, edge: trim.dataset.edge, x: e.clientX, lx: e.clientX, c0: clock, s0: l.start, e0: l.end, moved: false };
       return;
     }
     if (clip && clip.dataset.id === S.selectedId) {
       const l = layerById(clip.dataset.id);
-      tg = { type: 'move', id: l.id, x: e.clientX, s0: l.start, e0: l.end, moved: false };
+      tg = { type: 'move', id: l.id, x: e.clientX, lx: e.clientX, c0: clock, s0: l.start, e0: l.end, moved: false };
       return;
     }
-    tg = { type: 'scrub', x: e.clientX, t0: clock, clipId: clip ? clip.dataset.id : null, moved: false };
+    tg = { type: 'scrub', x: e.clientX, t0: clock, clipId: clip ? clip.dataset.id : null, moved: wasFling, hist: [[e.timeStamp, e.clientX]] };
   });
   timeline.addEventListener('pointermove', (e) => {
     if (!tpts.has(e.pointerId) || !tg) return;
@@ -484,24 +553,68 @@
     if (!tg.moved && Math.abs(dx) < 5) return;
     if (!tg.moved) { tg.moved = true; if (tg.type !== 'scrub') st.beginEdit(); }
     const dt = dx / pps;
-    if (tg.type === 'scrub') { seekTo(tg.t0 - dt); placeTrack(); return; }
+    if (tg.type !== 'scrub') { tg.lx = e.clientX; dragClip(); return; }
+    if (tg.type === 'scrub') {
+      tg.hist.push([e.timeStamp, e.clientX]);
+      if (tg.hist.length > 6) tg.hist.shift();
+      seekTo(tg.t0 - dt, true); return;
+    }
+  });
+  // перенос и обрезка клипа; учитывает автопрокрутку таймлайна
+  function dragClip() {
+    const dt = (tg.lx - tg.x) / pps + (clock - tg.c0);
     const minLen = 0.2;
     if (tg.type === 'move') {
       const len = tg.e0 - tg.s0;
-      const s = clamp(tg.s0 + dt, 0, Math.max(0, dur() - len));
+      let s = clamp(tg.s0 + dt, 0, Math.max(0, dur() - len));
+      const a = snapTime(s, tg.id), b = snapTime(s + len, tg.id);
+      let snap = null;
+      if (a != null && (b == null || Math.abs(a - s) <= Math.abs(b - s - len))) { s = a; snap = a; }
+      else if (b != null) { s = b - len; snap = b; }
+      s = clamp(s, 0, Math.max(0, dur() - len));
+      showSnap(snap);
       setLive(tg.id, { start: s, end: s + len });
     } else if (tg.type === 'trim') {
-      if (tg.edge === 'start') setLive(tg.id, { start: clamp(tg.s0 + dt, 0, tg.e0 - minLen) });
-      else setLive(tg.id, { end: clamp(tg.e0 + dt, tg.s0 + minLen, dur()) });
+      if (tg.edge === 'start') {
+        let v = clamp(tg.s0 + dt, 0, tg.e0 - minLen); const sn = snapTime(v, tg.id);
+        if (sn != null && sn < tg.e0 - minLen) v = sn; showSnap(sn != null && v === sn ? sn : null);
+        setLive(tg.id, { start: v });
+      } else {
+        let v = clamp(tg.e0 + dt, tg.s0 + minLen, dur()); const sn = snapTime(v, tg.id);
+        if (sn != null && sn > tg.s0 + minLen) v = sn; showSnap(sn != null && v === sn ? sn : null);
+        setLive(tg.id, { end: v });
+      }
     }
-  });
+  }
+  // палец у края таймлайна — лента сама едет, клип за ней
+  function autoScroll(dts) {
+    if (!tg || !tg.moved || (tg.type !== 'move' && tg.type !== 'trim')) return;
+    const r = timeline.getBoundingClientRect(), edge = 48;
+    const k = tg.lx < r.left + edge ? -(r.left + edge - tg.lx) / edge : tg.lx > r.right - edge ? (tg.lx - (r.right - edge)) / edge : 0;
+    if (!k) return;
+    const t = clamp(clock + Math.max(-1, Math.min(1, k)) * 400 / pps * dts, 0, dur()); // до 400 px/с
+    if (t === clock) return;
+    seekTo(t, true);
+    dragClip();
+  }
   function endTimeline(e) {
     if (!tpts.has(e.pointerId)) return;
     tpts.delete(e.pointerId);
     if (!tg) return;
     if (tg.type === 'zoom') { if (tpts.size === 0) tg = null; return; }
+    showSnap(null);
     if (tg.type === 'scrub' && !tg.moved) st.select(tg.clipId || null);
-    else if (tg.moved && tg.type !== 'scrub') st.endEdit();
+    else if (tg.type === 'scrub') {
+      // скорость по последним ~100 мс движения пальца
+      const hist = tg.hist, last = hist[hist.length - 1];
+      let first = last;
+      for (let i = hist.length - 1; i >= 0 && e.timeStamp - hist[i][0] <= 100; i--) first = hist[i];
+      const span = last[0] - first[0];
+      const v = span > 8 && e.timeStamp - last[0] < 60 ? (last[1] - first[1]) / span : 0; // px/мс
+      if (e.type === 'pointerup' && Math.abs(v) > 0.25) fling = { v: clamp(v, -8, 8), last: root.performance.now() };
+      else seekVideo(clock);
+    }
+    else if (tg.moved) { st.endEdit(); seekVideo(clock); }
     tg = null;
     tlDirty = true; dirty = true;
   }
@@ -998,10 +1111,14 @@
     const dt = lastTs ? Math.min(0.1, (now - lastTs) / 1000) : 0;
     lastTs = now;
     if (playing) {
-      clock = media.file ? video.currentTime : clock + dt;
-      if (clock >= dur()) { clock = dur(); pause(); }
+      clock = Math.min(dur(), playClock());
+      if (clock >= dur()) pause();
       dirty = true;
       placeTrack();
+    } else if (fling) {
+      stepFling(now);
+    } else if (tg) {
+      autoScroll(dt);
     } else if (previewing) {
       clock += dt;
       if (clock >= previewUntil) { clock = previewUntil; previewing = false; seekVideo(clock); }
