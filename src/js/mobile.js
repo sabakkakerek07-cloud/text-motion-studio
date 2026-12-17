@@ -45,7 +45,7 @@
     const prev = curScreen; curScreen = id;
     for (const s of root.document.querySelectorAll('.screen')) s.classList.toggle('active', s.id === id);
     if (prev && prev !== id) M.screenIn($(id), id === 'editor' ? 1 : -1);
-    if (id === 'editor') { layout(); refresh(); }
+    if (id === 'editor') { shift = 0; layout(); refresh(); }
     if (id === 'home') renderDrafts();
   }
 
@@ -236,7 +236,7 @@
     return Math.max(clock, Math.min(vt + 0.1, anchorT + (n - anchorNow) / 1000));
   }
   function seekTo(t, fast) {
-    previewing = false; shift = 0; glide = false;
+    previewing = false;
     const fp = fpsOf();
     clock = clamp(Math.round(t * fp + 1e-6) / fp, 0, dur());
     if (!playing) seekVideo(clock, fast);
@@ -250,7 +250,7 @@
     if (clock >= dur() - 0.03) clock = 0;
     playing = true;
     btnPlay.dataset.ic = 'pause'; btnPlay.setAttribute('aria-label', 'Пауза'); I.apply(btnPlay); M.pop(btnPlay);
-    reanchor(clock); clock0 = clock; shift = 0; glide = false; vtLast = -1;
+    reanchor(clock); clock0 = clock - shift / pps; glide = false; vtLast = -1;
     if (media.file) {
       // видео уже стоит (или уже едет) на этой точке — не перематываем заново
       const at = seekBusy && seekWant == null && !seekFast ? seekTarget : video.currentTime;
@@ -266,7 +266,6 @@
     playing = false;
     btnPlay.dataset.ic = 'play'; btnPlay.setAttribute('aria-label', 'Воспроизвести'); I.apply(btnPlay); M.pop(btnPlay);
     if (media.file) { video.pause(); seekVideo(clock); } // кадр видео ровно там же, где текст
-    glide = true; // лента плавно встаёт так, чтобы курсор был по центру
     dirty = true; refreshSel();
   }
 
@@ -530,8 +529,9 @@
   }
   function placeTrack() {
     if (playing) {
-      shift = (clock - clock0) * pps;
-      if (timeline.clientWidth / 2 + shift > timeline.clientWidth - 24) { clock0 = clock; shift = 0; } // дошла до края — лента перелистывается
+      // курсор едет по неподвижной ленте; у правого края лента плавно едет вместе с ним (без скачков)
+      const maxShift = timeline.clientWidth / 2 - 28, raw = (clock - clock0) * pps;
+      if (raw > maxShift) { clock0 += (raw - maxShift) / pps; shift = maxShift; } else shift = raw;
     }
     playheadEl.style.transform = shift ? `translateX(${shift}px)` : '';
     tlTrack.classList.toggle('moving', playing || glide);
@@ -577,7 +577,7 @@
     if (e.target.closest('#btnAddTextRow')) return;
     tpts.set(e.pointerId, e.clientX);
     try { timeline.setPointerCapture(e.pointerId); } catch (err) { /* касание уже завершено */ }
-    const wasFling = !!fling; glide = false; shift = 0; placeTrack();
+    const wasFling = !!fling;
     stopFling();
     if (playing) pause();
     if (tpts.size === 2) {

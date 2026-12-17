@@ -32,7 +32,11 @@ with sync_playwright() as p:
     check('…а курсор едет по ней', ph>195+10, round(ph,1))
     pg.locator('#btnPlay').click(); pg.wait_for_timeout(700)
     check('пауза: иконка снова «играть»', L(pg,"document.getElementById('btnPlay').dataset.ic")=='play')
-    check('…курсор вернулся в центр', abs(L(pg,"document.querySelector('.playhead').getBoundingClientRect().left")-194)<3)
+    ph2=L(pg,"document.querySelector('.playhead').getBoundingClientRect().left")
+    check('пауза: курсор остаётся где остановился (без прыжка)', abs(ph2-ph)<14 and ph2>195+10, (round(ph,1),round(ph2,1)))
+    L(pg,"TMSMobile.seekTo(0)"); pg.wait_for_timeout(100)
+    check('перемотка: курсор не прыгает в центр', abs(L(pg,"document.querySelector('.playhead').getBoundingClientRect().left")-ph2)<2)
+    L(pg,"TMSMobile.seekTo(1)"); pg.wait_for_timeout(100)
     # воспроизведение
     L(pg,"TMSMobile.seekTo(1)"); pg.wait_for_timeout(500)
     pg.locator('#btnPlay').click()
