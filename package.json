@@ -13,6 +13,8 @@
   },
   "dependencies": {
     "idb": "^8.0.4",
-    "mediabunny": "^1.66.8"
+    "mediabunny": "^1.66.8",
+    "zundo": "^2.3.0",
+    "zustand": "^5.1.0"
   }
 }

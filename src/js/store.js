@@ -1,3 +1,5 @@
+import { createStore } from 'zustand/vanilla';
+import { temporal } from 'zundo';
 /* Text Motion Studio — состояние проекта, история (Undo/Redo), шаблоны, сохранение. */
 (function (root) {
   'use strict';
@@ -120,16 +122,21 @@
 
   // ---------- состояние ----------
   const S = { layers: [], selectedId: null, duration: 5, videoName: '', fps: 30 };
-  const undoStack = [], redoStack = [];
+  // История: zundo (временной слой над zustand). Рабочее состояние S меняется на месте,
+  // а в историю попадает снимок после каждого изменения (внутри жеста — один снимок на весь жест).
+  const cur = () => ({ layers: clone(S.layers), selectedId: S.selectedId });
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const hist = createStore(temporal(() => cur(), { limit: 200, equality: same }));
+  const T = () => hist.temporal.getState();
   const listeners = new Set();
-  let editing = false, editSnap = null, saveTimer = 0;
+  let editing = false, saveTimer = 0;
 
-  function snap() { return JSON.stringify({ layers: S.layers, selectedId: S.selectedId }); }
   function notify(kind) { for (const f of listeners) f(kind); }
-  function pushUndo() {
-    undoStack.push(snap());
-    if (undoStack.length > 200) undoStack.shift();
-    redoStack.length = 0;
+  function commit() { hist.setState(cur()); }
+  // выбор слоя не пишется в историю, но «до изменения» в ней должен стоять актуальный выбор
+  function syncSelection() {
+    if (hist.getState().selectedId === S.selectedId) return;
+    T().pause(); hist.setState({ selectedId: S.selectedId }); T().resume();
   }
   function scheduleSave() {
     clearTimeout(saveTimer);
@@ -139,45 +146,44 @@
   // Изменение данных. history=false — не писать в историю (внутри жеста).
   function mutate(fn, opts) {
     opts = opts || {};
-    if (!editing && opts.history !== false) pushUndo();
+    if (!editing && opts.history !== false) syncSelection();
     fn(S);
+    if (!editing && opts.history !== false) commit();
     notify(opts.kind || 'data');
     scheduleSave();
   }
 
   // Жест (перетаскивание, поле ввода): одна запись в историю на весь жест
-  function beginEdit() {
-    if (editing) return;
-    editing = true;
-    editSnap = snap();
-    undoStack.push(editSnap);
-    if (undoStack.length > 200) undoStack.shift();
-    redoStack.length = 0;
-  }
+  function beginEdit() { if (!editing) syncSelection(); editing = true; }
   function endEdit() {
     if (!editing) return;
     editing = false;
-    if (snap() === editSnap && undoStack[undoStack.length - 1] === editSnap) undoStack.pop();
-    editSnap = null;
+    commit(); // zundo сам пропустит, если ничего не изменилось
     scheduleSave();
   }
 
-  function restoreSnap(s) {
-    const p = JSON.parse(s);
+  function restore() {
+    const p = clone(hist.getState());
     S.layers = p.layers;
     S.selectedId = p.selectedId;
     notify('data');
     scheduleSave();
   }
   function undo() {
-    if (editing || !undoStack.length) return;
-    redoStack.push(snap());
-    restoreSnap(undoStack.pop());
+    if (editing || !T().pastStates.length) return;
+    T().undo();
+    restore();
   }
   function redo() {
-    if (editing || !redoStack.length) return;
-    undoStack.push(snap());
-    restoreSnap(redoStack.pop());
+    if (editing || !T().futureStates.length) return;
+    T().redo();
+    restore();
+  }
+  function resetHistory() {
+    T().pause();
+    hist.setState(cur());
+    T().resume();
+    T().clear();
   }
 
   function selected() { return S.layers.find((l) => l.id === S.selectedId) || null; }
@@ -271,6 +277,7 @@
     if (typeof p.videoName === 'string') S.videoName = p.videoName;
     if (Number.isFinite(p.duration) && !S.hasVideo) S.duration = clamp(p.duration, 0.5, 3600);
     if (Number.isFinite(p.fps)) S.fps = clamp(p.fps, 1, 240);
+    resetHistory();
     notify('data');
     scheduleSave();
   }
@@ -299,7 +306,7 @@
     inheritedLayerData, applyStyleToSelected,
     loadTemplates, saveTemplate, deleteTemplate, applyTemplate, templateJSON, importTemplateJSON,
     projectData, loadProjectData, restoreAutosave, persist,
-    canUndo: () => undoStack.length > 0, canRedo: () => redoStack.length > 0,
-    resetHistory() { undoStack.length = 0; redoStack.length = 0; }
+    canUndo: () => T().pastStates.length > 0, canRedo: () => T().futureStates.length > 0,
+    resetHistory
   };
 })(window);
