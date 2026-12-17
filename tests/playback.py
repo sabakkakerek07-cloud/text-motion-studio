@@ -4,6 +4,8 @@ APP='http://localhost:8765/index.html'
 R=[]; errs=[]
 def check(n, ok, info=''):
     R.append(ok); print(('PASS ' if ok else 'FAIL ')+n+(' — '+str(info) if info!='' else ''), flush=True)
+import math
+Math_round=lambda v: math.floor(v+0.5)
 def L(pg, js): return pg.evaluate(js)
 with sync_playwright() as p:
     b=p.chromium.launch(executable_path='/usr/bin/google-chrome',headless=True,args=['--autoplay-policy=no-user-gesture-required','--no-sandbox'])
@@ -12,7 +14,7 @@ with sync_playwright() as p:
     pg.goto(APP); pg.wait_for_timeout(400)
     pg.set_input_files('#fileVideo','/home/claude/testdata/portrait8.mp4')
     pg.wait_for_function("document.getElementById('video').readyState>=2", timeout=60000)
-    pg.wait_for_timeout(600)
+    pg.wait_for_function("TMSMobile.thumbCount>=8", timeout=60000); pg.wait_for_timeout(600)
     L(pg,"TMSMobile.addText(); document.getElementById('textInput').value='Привет'; document.getElementById('textInput').dispatchEvent(new Event('input'))")
     pg.wait_for_timeout(200); pg.locator('#btnSheetDone').click(); pg.wait_for_timeout(400)
     # видео показывает <video>, холст прозрачный
@@ -20,7 +22,7 @@ with sync_playwright() as p:
     check('видео стоит ровно под холстом', all(abs(vr[k]-cr[k])<1 for k in ('x','y','width','height')), (vr,cr))
     a=L(pg,"(()=>{const c=document.getElementById('canvas');return c.getContext('2d').getImageData(2,2,1,1).data[3]})()")
     check('холст не перерисовывает видео (фон прозрачный)', a==0, a)
-    check('раскадровка не пустая', L(pg,"document.querySelectorAll('.videoClip img').length")>0)
+    check('раскадровка не пустая', L(pg,"TMSMobile.thumbCount")>0)
     pg.locator('#btnPlay').click(); pg.wait_for_timeout(300)
     check('Play: иконка стала паузой', L(pg,"document.getElementById('btnPlay').dataset.ic")=='pause' and L(pg,"!!document.querySelector('#btnPlay svg path[d^=\"M8 5\"]')"))
     x0=L(pg,"document.getElementById('tlTrack').getBoundingClientRect().left"); pg.wait_for_timeout(700)
@@ -100,5 +102,15 @@ with sync_playwright() as p:
     c1=L(pg,"TMSMobile.clock"); e1=L(pg,"TMS.store.S.layers[0].end"); pg.mouse.up(); pg.wait_for_timeout(200)
     check('у края экрана лента едет сама', c1>c0+0.8, (round(c0,2),round(c1,2)))
     check('…и край клипа едет вместе с пальцем', e1>c1-0.01 and e1>2.5, (round(e1,2),round(c1,2)))
+    # покадровая точность и кнопки кадров
+    L(pg,"TMSMobile.seekTo(2)"); pg.wait_for_timeout(200)
+    pg.locator('#btnNext').click(); pg.wait_for_timeout(150)
+    check('кнопка «кадр вперёд» = 1/30 с', abs(L(pg,"TMSMobile.clock")-(2+1/30))<1e-4, L(pg,"TMSMobile.clock"))
+    pg.locator('#btnPrev').click(); pg.locator('#btnPrev').click(); pg.wait_for_timeout(150)
+    check('два кадра назад', abs(L(pg,"TMSMobile.clock")-(2-1/30))<1e-4)
+    check('время со счётчиком кадров', L(pg,"document.getElementById('clock').textContent")=='00:01:29', L(pg,"document.getElementById('clock').textContent"))
+    L(pg,"TMSMobile.seekTo(3.0123)"); check('перемотка встаёт на кадр', abs(L(pg,"TMSMobile.clock")*30-round_(L(pg,"TMSMobile.clock")*30))<1e-6 if False else abs(L(pg,"TMSMobile.clock")*30-Math_round(L(pg,"TMSMobile.clock")*30))<1e-6)
+    # зум не ломает ленту, пределы работают
+    L(pg,"for(let i=0;i<30;i++){TMSMobile.seekTo(1)}"); 
     check('нет ошибок на странице', not errs, errs[:3])
     print(f'{sum(R)}/{len(R)}')

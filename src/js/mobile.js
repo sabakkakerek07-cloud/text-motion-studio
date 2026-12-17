@@ -237,7 +237,8 @@
   }
   function seekTo(t, fast) {
     previewing = false; shift = 0; glide = false;
-    clock = clamp(t, 0, dur());
+    const fp = fpsOf();
+    clock = clamp(Math.round(t * fp + 1e-6) / fp, 0, dur());
     if (!playing) seekVideo(clock, fast);
     dirty = true;
     placeTrack();
@@ -414,7 +415,7 @@
   const LANE = 48;
   function fitTimeline() {
     const w = timeline.clientWidth || 360;
-    pps = clamp((w * 0.85) / dur(), 12, 400);
+    pps = clamp((w * 0.85) / dur(), minPps(), maxPps());
     tlDirty = true;
   }
   // shift: во время воспроизведения лента стоит на месте, а линия курсора едет по ней
@@ -431,56 +432,101 @@
     }
     return { map, count: ends.length };
   }
+  // ---- полоса линейки и кадров рисуется на одном холсте только для видимой части ----
+  const tlCanvas = $('tlCanvas'), tlCtx = tlCanvas.getContext('2d');
+  let thumbImgs = [], thumbKey = null, colors = null;
+  const minPps = () => clamp(((timeline.clientWidth || 360) - 48) / dur(), 4, 60);
+  const maxPps = () => 28 * (S.fps || 30); // 1 кадр = 28 px
+  const fpsOf = () => S.fps || 30;
+  function tc(t) { // 00:02:15 — секунды и кадр
+    const f = Math.round(Math.max(0, t) * fpsOf()), fp = Math.round(fpsOf());
+    const sec = Math.floor(f / fp);
+    return String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0') + ':' + String(f % fp).padStart(2, '0');
+  }
+  function syncThumbImgs() {
+    if (thumbKey === thumbs) return;
+    thumbKey = thumbs;
+    thumbImgs = thumbs.map((th) => { const im = new root.Image(); im.onload = () => { tlDirty = true; stripDirty = true; }; im.src = th.url; return { t: th.t, w: th.w, im }; });
+  }
+  let stripDirty = true;
+  function drawStrip() {
+    const w = timeline.clientWidth, H = 28 + 8 + 52;
+    if (!w) return;
+    const dpr = Math.min(root.devicePixelRatio || 1, 2);
+    if (tlCanvas.width !== Math.round(w * dpr) || tlCanvas.height !== Math.round(H * dpr)) { tlCanvas.width = Math.round(w * dpr); tlCanvas.height = Math.round(H * dpr); }
+    if (!colors) { const cs = root.getComputedStyle(root.document.documentElement); colors = { muted: cs.getPropertyValue('--text-2').trim() || '#b8b8be', dim: cs.getPropertyValue('--text-3').trim() || '#8a8a90', bg: cs.getPropertyValue('--handle-bg').trim() || '#0f0f10' }; }
+    syncThumbImgs();
+    const g = tlCtx, x0 = trackX(), total = dur() * pps;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, w, H);
+    // линейка: подписи на «круглых» шагах, засечки между ними
+    const NICE = [1 / 30, 1 / 15, 1 / 6, 0.25, 0.5, 1, 2, 5, 10, 30, 60, 120, 300];
+    const step = NICE.find((q) => q * pps >= 64) || 300;
+    const minor = step >= 5 ? 5 : step >= 1 ? (step === 1 ? 4 : step === 2 ? 4 : 5) : 5;
+    const tA = Math.max(0, -x0 / pps - step), tB = Math.min(dur(), (w - x0) / pps + step);
+    g.font = '600 11px -apple-system, system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+    for (let k = Math.floor(tA / step); k * step <= tB + 1e-9; k++) {
+      const t = k * step, x = Math.round(x0 + t * pps) + 0.5;
+      g.fillStyle = colors.muted; g.fillRect(x - 0.5, 18, 1, 6);
+      g.fillText(step < 1 ? tc(t) : mmss(t), x, 13);
+      for (let m = 1; m < minor; m++) {
+        const tm = t + step * m / minor; if (tm > dur()) break;
+        const xm = Math.round(x0 + tm * pps) + 0.5;
+        g.fillStyle = colors.dim; g.fillRect(xm - 0.5, 21, 1, 3);
+      }
+    }
+    // видео: плитки кадров только в видимой области
+    const vy = 36, vh = 52, r = 8;
+    g.save();
+    g.beginPath(); g.roundRect ? g.roundRect(x0, vy, total, vh, r) : g.rect(x0, vy, total, vh);
+    g.clip();
+    g.fillStyle = media.file ? '#26262a' : '#2a2a2e'; g.fillRect(x0, vy, total, vh);
+    if (thumbImgs.length) {
+      const tw = thumbImgs[0].w || 30, first = Math.max(0, Math.floor(-x0 / tw)), last = Math.ceil((w - x0) / tw);
+      for (let k = first; k <= last; k++) {
+        const tt = (k * tw + tw / 2) / pps;
+        let best = thumbImgs[0];
+        for (const q of thumbImgs) if (Math.abs(q.t - tt) < Math.abs(best.t - tt)) best = q;
+        if (best.im.complete && best.im.naturalWidth) g.drawImage(best.im, x0 + k * tw, vy, tw + 0.5, vh);
+      }
+    }
+    g.restore();
+  }
+  const textEls = new Map();
   function renderTimeline() {
     const width = dur() * pps;
     tlTrack.style.width = width + 'px';
     tlTrack.style.transform = `translateX(${trackX()}px)`;
-    // линейка: метки каждые 1/2/5/10 с в зависимости от масштаба
-    const step = [0.5, 1, 2, 5, 10, 30, 60].find((s) => s * pps >= 70) || 60;
-    ruler.replaceChildren();
-    for (let t = 0; t <= dur() + 1e-6; t += step) {
-      const sp = h('span', '', mmss(t)); sp.style.left = t * pps + 'px'; ruler.append(sp);
-      const dot = h('i'); dot.style.left = (t + step / 2) * pps + 'px';
-      if (t + step / 2 <= dur()) ruler.append(dot);
-    }
-    // видео
-    const vKey = [Math.round(width), thumbs.length, !!media.file].join('|');
-    if (videoRow.dataset.key !== vKey) {
-    videoRow.dataset.key = vKey;
-    videoRow.replaceChildren();
-    const vc = h('div', 'videoClip'); vc.style.width = width + 'px';
-    if (thumbs.length) {
-      const tw = thumbs[0].w || 30;
-      for (let x = 0; x < width; x += tw) {
-        const t = x / pps;
-        let best = thumbs[0];
-        for (const th of thumbs) if (Math.abs(th.t - t) < Math.abs(best.t - t)) best = th;
-        const img = h('img'); img.alt = ''; img.src = best.url; img.style.width = tw + 'px'; vc.append(img);
-      }
-    }
-    if (!media.file) { vc.style.background = '#2a2a2e'; vc.style.color = '#9a9a9f'; vc.append(h('span', '', '')); }
-    videoRow.append(vc);
-    }
-    // текст
+    drawStrip();
+    // текст: элементы переиспользуются, лишнее не пересоздаётся
     const { map, count } = lanesOf(S.layers);
-    textRows.replaceChildren();
     textRows.style.height = (count ? count * LANE - 4 : 0) + 'px';
+    const alive = new Set();
     for (const l of S.layers) {
-      const c = h('div', 'textClip' + (l.id === S.selectedId ? ' sel' : ''));
-      c.dataset.id = l.id;
+      alive.add(l.id);
+      let c = textEls.get(l.id);
+      const selected = l.id === S.selectedId;
+      if (!c) {
+        c = h('div', 'textClip'); c.dataset.id = l.id;
+        c.append(h('span', 'clipLabel', ''));
+        textEls.set(l.id, c); textRows.append(c);
+      }
+      c.classList.toggle('sel', selected);
       c.style.left = l.start * pps + 'px';
       c.style.width = Math.max(20, (l.end - l.start) * pps) + 'px';
       c.style.top = map.get(l.id) * LANE + 'px';
-      c.append(h('span', 'clipLabel', l.text || ' '));
-      if (l.id === S.selectedId) {
+      const lab = c.firstChild, txt = l.text || ' ';
+      if (lab.textContent !== txt) lab.textContent = txt;
+      const hasTrim = !!c.querySelector('.trim');
+      if (selected && !hasTrim) {
         const tl = h('div', 'trim l'); tl.dataset.edge = 'start';
         const tr = h('div', 'trim r'); tr.dataset.edge = 'end';
         c.append(tl, tr);
-      }
-      textRows.append(c);
+      } else if (!selected && hasTrim) for (const t of c.querySelectorAll('.trim')) t.remove();
     }
+    for (const [id, el] of textEls) if (!alive.has(id)) { el.remove(); textEls.delete(id); }
     $('btnAddTextRow').hidden = S.layers.length > 0;
-    clockEl.textContent = mmss(clock);
+    clockEl.textContent = tc(clock);
     clockTotal.textContent = mmss(dur());
   }
   function placeTrack() {
@@ -490,7 +536,8 @@
     }
     playheadEl.style.transform = shift ? `translateX(${shift}px)` : '';
     tlTrack.style.transform = `translateX(${trackX()}px)`;
-    clockEl.textContent = mmss(clock);
+    drawStrip();
+    clockEl.textContent = tc(clock);
   }
 
   // инерция после свайпа, как в iOS: скорость гаснет плавно, касание останавливает
@@ -558,7 +605,7 @@
     if (tg.type === 'zoom') {
       if (tpts.size < 2) return;
       const [a, b] = [...tpts.values()];
-      pps = clamp(tg.pps0 * Math.max(10, Math.abs(b - a)) / tg.d0, 12, 400);
+      pps = clamp(tg.pps0 * Math.max(10, Math.abs(b - a)) / tg.d0, minPps(), maxPps());
       tlDirty = true;
       return;
     }
@@ -1062,6 +1109,16 @@
   $('expModal').addEventListener('click', (e) => { if (e.target.id === 'expModal') TMS.exporter.close(); });
   $('btnHome').onclick = async () => { closeSheet(); pause(); await saveDraft(); show('home'); };
   btnPlay.onclick = () => (playing ? pause() : play());
+  const stepFrame = (n) => { if (playing) pause(); seekTo(clock + n / fpsOf()); };
+  $('btnPrev').onclick = () => stepFrame(-1);
+  $('btnNext').onclick = () => stepFrame(1);
+  for (const b of [$('btnPrev'), $('btnNext')]) { // удержание — повтор
+    let to = 0, iv = 0;
+    const n = b.id === 'btnNext' ? 1 : -1;
+    b.addEventListener('pointerdown', () => { to = setTimeout(() => { iv = setInterval(() => stepFrame(n), 45); }, 350); });
+    const stop = () => { clearTimeout(to); clearInterval(iv); };
+    b.addEventListener('pointerup', stop); b.addEventListener('pointerleave', stop); b.addEventListener('pointercancel', stop);
+  }
   $('btnUndo').onclick = () => { if (sheetOpen) closeSheet(); st.undo(); };
   $('btnRedo').onclick = () => { if (sheetOpen) closeSheet(); st.redo(); };
   $('btnFull').onclick = () => {
@@ -1155,5 +1212,5 @@
   I.apply(root.document);
   show('home');
   root.requestAnimationFrame(tick);
-  root.TMSMobile = { loadVideo, show, seekTo, play, pause, addText, openSheet, closeSheet, saveDraft, openDraft, splitSelected, get clock() { return clock; }, get pps() { return pps; } };
+  root.TMSMobile = { loadVideo, show, seekTo, play, pause, addText, openSheet, closeSheet, saveDraft, openDraft, splitSelected, get clock() { return clock; }, get pps() { return pps; }, get thumbCount() { return thumbs.length; } };
 })(window);
