@@ -173,6 +173,9 @@
   // раскадровка для дорожки видео: отдельный элемент, чтобы не мешать превью
   async function buildThumbs(file) {
     thumbs = [];
+    const n0 = Math.min(24, Math.max(2, Math.ceil(media.duration || 2)));
+    const fast = await TMS.source.thumbnails(file, n0, 104); // декодер: работает и в Safari
+    if (fast) { thumbs = fast; tlDirty = true; return; }
     const v = root.document.createElement('video');
     v.muted = true; v.playsInline = true; v.preload = 'auto';
     const url = root.URL.createObjectURL(file);
@@ -221,18 +224,19 @@
   let anchorT = 0, anchorNow = 0;
   const nowMs = () => root.performance.now();
   function reanchor(t) { anchorT = t; anchorNow = nowMs(); }
+  let vtLast = -1;
   function playClock() {
-    let t = anchorT + (nowMs() - anchorNow) / 1000;
-    if (media.file) {
-      if (video.seeking || video.paused || video.readyState < 3) { reanchor(clock); return clock; } // ждём видео, текст не убегает
-      const vt = video.currentTime;
-      if (Math.abs(vt - t) > 0.12) { reanchor(vt); t = vt; }
-    }
-    return Math.max(clock, t); // назад во время проигрывания не прыгаем
+    if (!media.file) return Math.max(clock, anchorT + (nowMs() - anchorNow) / 1000);
+    // истина — время видео; между его обновлениями считаем сами, но не убегаем вперёд больше чем на 0.1 с
+    if (video.seeking || video.paused || video.readyState < 3) return clock;
+    const vt = video.currentTime, n = nowMs();
+    if (vtLast < 0) { vtLast = vt; return clock; } // ждём, пока видео реально тронется
+    if (vt !== vtLast) { vtLast = vt; reanchor(vt); }
+    else if (vt === clock) return clock;
+    return Math.max(clock, Math.min(vt + 0.1, anchorT + (n - anchorNow) / 1000));
   }
-
   function seekTo(t, fast) {
-    previewing = false;
+    previewing = false; shift = 0; glide = false;
     clock = clamp(t, 0, dur());
     if (!playing) seekVideo(clock, fast);
     dirty = true;
@@ -245,7 +249,7 @@
     if (clock >= dur() - 0.03) clock = 0;
     playing = true;
     btnPlay.dataset.ic = 'pause'; btnPlay.setAttribute('aria-label', 'Пауза'); I.apply(btnPlay); M.pop(btnPlay);
-    reanchor(clock);
+    reanchor(clock); clock0 = clock; shift = 0; glide = false; vtLast = -1;
     if (media.file) {
       // видео уже стоит (или уже едет) на этой точке — не перематываем заново
       const at = seekBusy && seekWant == null && !seekFast ? seekTarget : video.currentTime;
@@ -261,6 +265,7 @@
     playing = false;
     btnPlay.dataset.ic = 'play'; btnPlay.setAttribute('aria-label', 'Воспроизвести'); I.apply(btnPlay); M.pop(btnPlay);
     if (media.file) { video.pause(); seekVideo(clock); } // кадр видео ровно там же, где текст
+    glide = true; // лента плавно встаёт так, чтобы курсор был по центру
     dirty = true; refreshSel();
   }
 
@@ -412,7 +417,10 @@
     pps = clamp((w * 0.85) / dur(), 12, 400);
     tlDirty = true;
   }
-  function trackX() { return timeline.clientWidth / 2 - clock * pps; }
+  // shift: во время воспроизведения лента стоит на месте, а линия курсора едет по ней
+  let shift = 0, clock0 = 0, glide = false;
+  const playheadEl = timeline.querySelector('.playhead');
+  function trackX() { return timeline.clientWidth / 2 - clock * pps + shift; }
   function lanesOf(layers) {
     const sorted = [...layers].sort((a, b) => a.start - b.start || a.end - b.end);
     const ends = [], map = new Map();
@@ -476,6 +484,11 @@
     clockTotal.textContent = mmss(dur());
   }
   function placeTrack() {
+    if (playing) {
+      shift = (clock - clock0) * pps;
+      if (timeline.clientWidth / 2 + shift > timeline.clientWidth - 24) { clock0 = clock; shift = 0; } // дошла до края — лента перелистывается
+    }
+    playheadEl.style.transform = shift ? `translateX(${shift}px)` : '';
     tlTrack.style.transform = `translateX(${trackX()}px)`;
     clockEl.textContent = mmss(clock);
   }
@@ -517,7 +530,7 @@
     if (e.target.closest('#btnAddTextRow')) return;
     tpts.set(e.pointerId, e.clientX);
     try { timeline.setPointerCapture(e.pointerId); } catch (err) { /* касание уже завершено */ }
-    const wasFling = !!fling;
+    const wasFling = !!fling; glide = false; shift = 0; placeTrack();
     stopFling();
     if (playing) pause();
     if (tpts.size === 2) {
@@ -1114,6 +1127,10 @@
       clock = Math.min(dur(), playClock());
       if (clock >= dur()) pause();
       dirty = true;
+      placeTrack();
+    } else if (glide) {
+      shift *= Math.pow(0.992, dt * 1000); // ~250 мс до центра
+      if (Math.abs(shift) < 0.5) { shift = 0; glide = false; }
       placeTrack();
     } else if (fling) {
       stepFling(now);

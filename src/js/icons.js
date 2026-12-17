@@ -31,7 +31,10 @@
     return `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name] || ''}</svg>`;
   }
   function apply(scope) {
-    for (const el of (scope || root.document).querySelectorAll('[data-ic]')) {
+    const sc = scope || root.document;
+    const list = [...sc.querySelectorAll('[data-ic]')];
+    if (sc.matches && sc.matches('[data-ic]')) list.unshift(sc); // сама кнопка тоже (иначе play/pause не меняется)
+    for (const el of list) {
       const name = el.dataset.ic;
       if (el.dataset.icDone === name) continue;
       const holder = el.querySelector(':scope > svg');

@@ -61,4 +61,34 @@ async function openSource(file) {
   }
 }
 
-TMS.source = { open: openSource, SourceReader };
+// кадры для раскадровки: [{t, url, w}] или null, если декодер недоступен
+async function thumbnails(file, n, height) {
+  const W = window;
+  if (!W.VideoDecoder) return null;
+  let input = null;
+  try {
+    input = new Input({ source: new BlobSource(file), formats: [MP4, QTFF] });
+    const track = await input.getPrimaryVideoTrack();
+    if (!track || !(await track.canDecode())) return null;
+    const dur = await input.computeDuration();
+    const ar = track.displayWidth / Math.max(1, track.displayHeight);
+    const sink = new CanvasSink(track, { width: Math.round(height * ar), height, fit: 'fill' });
+    const ts = [];
+    for (let i = 0; i < n; i++) ts.push(Math.min(dur - 0.05, (i + 0.5) * dur / n));
+    const out = [];
+    let i = 0;
+    for await (const r of sink.canvasesAtTimestamps(ts)) {
+      if (r && r.canvas) {
+        const c = r.canvas, tmp = document.createElement('canvas');
+        tmp.width = c.width; tmp.height = c.height;
+        tmp.getContext('2d').drawImage(c, 0, 0);
+        out.push({ t: ts[i], url: tmp.toDataURL('image/jpeg', 0.6), w: c.width / 2 });
+      }
+      i++;
+    }
+    return out.length ? out : null;
+  } catch (e) { return null; }
+  finally { if (input) { try { input.dispose(); } catch (x) { /* закрыт */ } } }
+}
+
+TMS.source = { open: openSource, SourceReader, thumbnails };
