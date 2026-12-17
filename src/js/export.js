@@ -78,14 +78,6 @@
     const n = Math.ceil(dur * fps);
     if (n > 40000) throw new Error('Слишком длинное видео для покадрового режима. Выбери быстрый.');
 
-    let audioData = null, note = '';
-    if (o.audio && hasVideo) {
-      ui.progress(0, 'Проверяю звук исходного файла…');
-      const r = await TMS.mp4.readSourceAudio(M.file);
-      if (r.reason) { if (!r.none) note = 'Звук не перенесён: ' + r.reason + '.'; }
-      else audioData = r;
-    }
-
     let config = null;
     for (const codec of ['avc1.640033', 'avc1.640028', 'avc1.4d0028', 'avc1.42e01f']) {
       const c = { codec, width: W, height: H, bitrate: o.bitrate * 1e6, framerate: fps, latencyMode: 'quality', avc: { format: 'avc' } };
@@ -93,16 +85,11 @@
     }
     if (!config) throw new Error(`H.264 не поддерживается для ${W}×${H}. Выбери 1080p или 720p.`);
 
-    const samples = [];
-    let avcc = null, encErr = null;
+    ui.progress(0, 'Готовлю файл…');
+    const mux = await TMS.mbmux.createMuxer({ fps, file: hasVideo ? M.file : null, withAudio: !!(o.audio && hasVideo), duration: dur });
+    let encErr = null;
     const encoder = new root.VideoEncoder({
-      output(chunk, meta) {
-        const data = new Uint8Array(chunk.byteLength);
-        chunk.copyTo(data);
-        samples.push({ data, key: chunk.type === 'key' });
-        const d = meta && meta.decoderConfig && meta.decoderConfig.description;
-        if (d && !avcc) avcc = ArrayBuffer.isView(d) ? new Uint8Array(d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength)) : new Uint8Array(d.slice(0));
-      },
+      output(chunk, meta) { mux.addVideo(chunk, meta); },
       error(e) { encErr = e; }
     });
 
@@ -145,11 +132,13 @@
       }
       await encoder.flush();
       if (encErr) throw encErr;
-      if (samples.length !== n) throw new Error(`Кодек вернул ${samples.length} кадров вместо ${n}`);
-      if (!avcc) throw new Error('Кодек не передал параметры H.264');
+      if (mux.frames !== n) throw new Error(`Кодек вернул ${mux.frames} кадров вместо ${n}`);
       ui.progress(1, 'Собираю файл…');
-      const blob = TMS.mp4.makeMP4(samples, avcc, W, H, fps, audioData);
+      const { blob, note } = await mux.finish();
       return { blob, ext: 'mp4', note: [note, decoderNote].filter(Boolean).join(' ') };
+    } catch (e) {
+      await mux.cancel();
+      throw e;
     } finally {
       try { encoder.close(); } catch (e) { /* уже закрыт */ }
       if (reader) reader.close();
