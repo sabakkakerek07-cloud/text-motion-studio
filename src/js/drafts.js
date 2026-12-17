@@ -1,53 +1,37 @@
-/* Черновики: проект + исходное видео в IndexedDB (видео пишется один раз, проект — часто). */
-(function (root) {
-  'use strict';
-  const DB_NAME = 'tms-mobile', VER = 2;
-  let dbp = null;
+/* Черновики: проект + исходное видео + свои шрифты в IndexedDB (обёртка — idb, ISC).
+ * Видео пишется один раз, проект — часто. */
+import { openDB } from 'idb';
 
-  function open() {
-    if (dbp) return dbp;
-    dbp = new Promise((res, rej) => {
-      if (!root.indexedDB) return rej(new Error('нет IndexedDB'));
-      const r = root.indexedDB.open(DB_NAME, VER);
-      r.onupgradeneeded = () => {
-        const db = r.result;
+let dbp = null;
+function open() {
+  if (!dbp) {
+    dbp = openDB('tms-mobile', 2, {
+      upgrade(db) {
         if (!db.objectStoreNames.contains('projects')) db.createObjectStore('projects', { keyPath: 'id' });
         if (!db.objectStoreNames.contains('videos')) db.createObjectStore('videos');
         if (!db.objectStoreNames.contains('fonts')) db.createObjectStore('fonts', { keyPath: 'family' });
-      };
-      r.onsuccess = () => res(r.result);
-      r.onerror = () => rej(r.error);
+      }
     });
     dbp.catch(() => { dbp = null; });
-    return dbp;
   }
-  async function tx(store, mode, fn) {
-    const db = await open();
-    return new Promise((res, rej) => {
-      const t = db.transaction(store, mode);
-      const s = t.objectStore(store);
-      let out;
-      const req = fn(s);
-      if (req) req.onsuccess = () => { out = req.result; };
-      t.oncomplete = () => res(out);
-      t.onerror = () => rej(t.error);
-      t.onabort = () => rej(t.error || new Error('запись отменена'));
-    });
-  }
+  return dbp;
+}
+const db = async (fn) => fn(await open());
 
-  const Drafts = {
-    list: () => tx('projects', 'readonly', (s) => s.getAll()).then((a) => (a || []).sort((x, y) => y.updated - x.updated)),
-    get: (id) => tx('projects', 'readonly', (s) => s.get(id)),
-    put: (rec) => tx('projects', 'readwrite', (s) => s.put(rec)),
-    fonts: () => tx('fonts', 'readonly', (s) => s.getAll()).then((a) => a || []),
-    putFont: (rec) => tx('fonts', 'readwrite', (s) => s.put(rec)),
-    removeFont: (family) => tx('fonts', 'readwrite', (s) => s.delete(family)),
-    putVideo: (id, blob) => tx('videos', 'readwrite', (s) => s.put(blob, id)),
-    getVideo: (id) => tx('videos', 'readonly', (s) => s.get(id)),
-    async remove(id) {
-      await tx('projects', 'readwrite', (s) => s.delete(id));
-      await tx('videos', 'readwrite', (s) => s.delete(id));
-    }
-  };
-  root.TMSDrafts = Drafts;
-})(window);
+// Просим систему не вытеснять данные сайта при нехватке места (Safari выдаёт для приложений с экрана «Домой»)
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+
+window.TMSDrafts = {
+  list: () => db((d) => d.getAll('projects')).then((a) => (a || []).sort((x, y) => y.updated - x.updated)),
+  get: (id) => db((d) => d.get('projects', id)),
+  put: (rec) => db((d) => d.put('projects', rec)),
+  fonts: () => db((d) => d.getAll('fonts')).then((a) => a || []),
+  putFont: (rec) => db((d) => d.put('fonts', rec)),
+  removeFont: (family) => db((d) => d.delete('fonts', family)),
+  putVideo: (id, blob) => db((d) => d.put('videos', blob, id)),
+  getVideo: (id) => db((d) => d.get('videos', id)),
+  async remove(id) {
+    await db((d) => d.delete('projects', id));
+    await db((d) => d.delete('videos', id));
+  }
+};
