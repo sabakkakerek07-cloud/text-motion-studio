@@ -214,3 +214,6 @@ input[type=text] { font: inherit; color: var(--text); background: transparent; b
 .check input { width: 24px; height: 24px; accent-color: var(--accent); flex: none; }
 
 .snapLine { position: absolute; top: 24px; bottom: 0; width: 2px; margin-left: -1px; background: var(--accent); pointer-events: none; z-index: 3; }
+
+.addTextRow { transition: opacity var(--dur-fast, 150ms); }
+.tlTrack.moving .addTextRow { opacity: 0; pointer-events: none; }

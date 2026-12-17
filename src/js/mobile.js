@@ -438,10 +438,9 @@
   const minPps = () => clamp(((timeline.clientWidth || 360) - 48) / dur(), 4, 60);
   const maxPps = () => 28 * (S.fps || 30); // 1 кадр = 28 px
   const fpsOf = () => S.fps || 30;
-  function tc(t) { // 00:02:15 — секунды и кадр
-    const f = Math.round(Math.max(0, t) * fpsOf()), fp = Math.round(fpsOf());
-    const sec = Math.floor(f / fp);
-    return String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0') + ':' + String(f % fp).padStart(2, '0');
+  function tc(t) { // 00:02.87 — минуты, секунды, сотые
+    const c = Math.round(Math.max(0, t) * 100), sec = Math.floor(c / 100);
+    return String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0') + '.' + String(c % 100).padStart(2, '0');
   }
   function syncThumbImgs() {
     if (thumbKey === thumbs) return;
@@ -527,7 +526,7 @@
     for (const [id, el] of textEls) if (!alive.has(id)) { el.remove(); textEls.delete(id); }
     $('btnAddTextRow').hidden = S.layers.length > 0;
     clockEl.textContent = tc(clock);
-    clockTotal.textContent = mmss(dur());
+    clockTotal.textContent = tc(dur());
   }
   function placeTrack() {
     if (playing) {
@@ -535,6 +534,7 @@
       if (timeline.clientWidth / 2 + shift > timeline.clientWidth - 24) { clock0 = clock; shift = 0; } // дошла до края — лента перелистывается
     }
     playheadEl.style.transform = shift ? `translateX(${shift}px)` : '';
+    tlTrack.classList.toggle('moving', playing || glide);
     tlTrack.style.transform = `translateX(${trackX()}px)`;
     drawStrip();
     clockEl.textContent = tc(clock);

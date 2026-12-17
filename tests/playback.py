@@ -108,7 +108,7 @@ with sync_playwright() as p:
     check('кнопка «кадр вперёд» = 1/30 с', abs(L(pg,"TMSMobile.clock")-(2+1/30))<1e-4, L(pg,"TMSMobile.clock"))
     pg.locator('#btnPrev').click(); pg.locator('#btnPrev').click(); pg.wait_for_timeout(150)
     check('два кадра назад', abs(L(pg,"TMSMobile.clock")-(2-1/30))<1e-4)
-    check('время со счётчиком кадров', L(pg,"document.getElementById('clock').textContent")=='00:01:29', L(pg,"document.getElementById('clock').textContent"))
+    check('время со счётчиком кадров', L(pg,"document.getElementById('clock').textContent")=='00:01.97', L(pg,"document.getElementById('clock').textContent"))
     L(pg,"TMSMobile.seekTo(3.0123)"); check('перемотка встаёт на кадр', abs(L(pg,"TMSMobile.clock")*30-round_(L(pg,"TMSMobile.clock")*30))<1e-6 if False else abs(L(pg,"TMSMobile.clock")*30-Math_round(L(pg,"TMSMobile.clock")*30))<1e-6)
     # зум не ломает ленту, пределы работают
     L(pg,"for(let i=0;i<30;i++){TMSMobile.seekTo(1)}"); 
