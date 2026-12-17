@@ -7,9 +7,9 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#141414">
 <title>Text Motion Studio</title>
-<link rel="stylesheet" href="css/mobile.css">
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="./icon-192.png">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./icon-180.png">
 </head>
 <body>
 
@@ -141,14 +141,7 @@
   </div>
 </div>
 
-<script src="js/engine.js"></script>
-<script src="js/store.js"></script>
-<script src="js/mp4.js"></script>
-<script src="js/source.js"></script>
-<script src="js/export.js"></script>
-<script src="js/icons.js"></script>
-<script src="js/drafts.js"></script>
-<script src="js/mobile.js"></script>
-<script>if ('serviceWorker' in navigator && window.isSecureContext && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});</script>
+<script type="module" src="/src/main.js"></script>
+<script>if ('serviceWorker' in navigator && window.isSecureContext && location.protocol !== 'file:') navigator.serviceWorker.register('./sw.js').catch(() => {});</script>
 </body>
 </html>
