@@ -597,12 +597,15 @@ const hid=$('hid');
 function makeEl(kind,url){const el=document.createElement(kind);el.preload='auto';el.playsInline=true;el.setAttribute('playsinline','');el.src=url;hid.appendChild(el);watchFrames(el);return el}
 /** Новый кадр видео — помечаем: текстура грузится в GPU только когда кадр реально сменился (а не каждый rAF). */
 function watchFrames(el){if(!('requestVideoFrameCallback' in el))return;const cb=(now,md)=>{el._mt=md.mediaTime;el._mtAt=performance.now();el._fresh=true;el.requestVideoFrameCallback(cb)};el.requestVideoFrameCallback(cb)}
+/** Звук есть, а картинки нет: браузер не умеет этот видеокодек (обычно HEVC/H.265 с iPhone в Chrome/Edge на Windows). */
+function noPicture(m){if(m.kind==='video'&&!m.el.videoWidth){m.noPic=true;
+  toast('Картинка этого видео не открывается в этом браузере (кодек HEVC/H.265) — слышен только звук. Откройте в Safari или снимайте на iPhone в «Наиболее совместимый» формат (Настройки → Камера → Форматы).')}}
 function loadFile(f){return new Promise(res=>{
   const id=nid('m'),url=URL.createObjectURL(f),name=f.name.replace(/\.[^.]+$/,'');
   if(f.type.startsWith('image/')){const im=new Image();im.onload=()=>{media[id]={kind:'image',el:im,url,dur:Infinity,thumb:url,name,file:f,w:im.naturalWidth,h:im.naturalHeight};res(id)};im.onerror=()=>res(null);im.src=url;return}
   const isA=f.type.startsWith('audio/'),el=makeEl(isA?'audio':'video',url);
   const m={kind:isA?'audio':'video',el,url,dur:0,thumb:null,name,file:f};
-  el.onloadedmetadata=()=>{m.dur=el.duration;m.w=el.videoWidth;m.h=el.videoHeight;media[id]=m;route(m);res(id);if(!isA)makeThumb(m)};
+  el.onloadedmetadata=()=>{m.dur=el.duration;m.w=el.videoWidth;m.h=el.videoHeight;media[id]=m;route(m);res(id);if(!isA){makeThumb(m);noPicture(m)}};
   el.onerror=()=>{toast('Не удалось открыть '+f.name);res(null)};el.load();
 })}
 /** Копия видео для второго слоя: свой элемент, чтобы два слоя могли играть одновременно. */
@@ -954,7 +957,7 @@ const txmMctx=document.createElement('canvas').getContext('2d');
 const txmEnv=TXI?{logicalW:TXI.LOGICAL_W,logicalH:640,pixelScale:1,ctx:null,cache:new TXCache(128<<20),
   measure(f,ch){if(txmMctx.font!==f)txmMctx.font=f;return txmMctx.measureText(ch).width}}:null;
 /** «Контекст» с API canvas, который вместо рисования кладёт спрайты букв в GL-кадр. */
-const txmGL={M:[1,0,0,1,0,0],st:[],globalAlpha:1,a0:1,mode:0,
+const txmGL={M:[1,0,0,1,0,0],st:[],globalAlpha:1,a0:1,mode:0,sx:0,sy:0,n:0,
   save(){this.st.push([this.M,this.globalAlpha])},restore(){const s=this.st.pop();if(s){this.M=s[0];this.globalAlpha=s[1]}},
   translate(x,y){this.M=mTr(this.M,x,y)},rotate(a){this.M=mRot(this.M,a)},scale(x,y){this.M=mScale(this.M,x,y)},
   transform(a,b,c,d,e,f){const M=this.M;this.M=[M[0]*a+M[2]*b,M[1]*a+M[3]*b,M[0]*c+M[2]*d,M[1]*c+M[3]*d,M[0]*e+M[2]*f+M[4],M[1]*e+M[3]*f+M[5]]},
@@ -967,8 +970,11 @@ function drawTXM(o,t){if(!txmOK())return;const W=cv.width,H=cv.height,l=txmLayer
   txmEnv.logicalH=TXI.LOGICAL_W*H/W;txmEnv.pixelScale=k;
   if(o.txm.font&&o.txm.fid)ensureFont(o.txm.fid,+o.txm.weight>=600?700:400);
   const lay=TXI.layout(txmEnv,l),b=TXI.boxOf(l,lay);
-  boxes.push({id:o.id,cx:l.x/100*W,cy:l.y/100*H,w:b.w*k*l.scaleX/100,h:b.h*k*l.scaleY/100,rot:l.rotation});
-  if(GL.on){txmGL.M=[k,0,0,k,0,0];txmGL.st=[];txmGL.globalAlpha=1;txmGL.a0=1;txmGL.mode=BMODE[o.blend]||0;txmEnv.ctx=txmGL;TXI.drawLayer(txmEnv,l,t-o.start,false);return}
+  // рамка едет вместе со словом во время прилёта (та же формула, что в drawLayer движка)
+  let fx=0,fy=0;const age=t-o.start;if(l.preset==='fly'&&age>=0){const d=(0.46/Math.pow(2.75,0.35)+0.04)/l.speed,z=Math.max(0,Math.min(1,(age-0.06)/d)),p=TXI.curveAt(l.curve,z)[0],fl=(1-p)*110*l.distance/100,D=TXI.DIRS[l.dir]||TXI.DIRS.right;fx=D[0]*fl*k;fy=D[1]*fl*k}
+  const box={id:o.id,cx:l.x/100*W+fx,cy:l.y/100*H+fy,w:b.w*k*l.scaleX/100,h:b.h*k*l.scaleY/100,rot:l.rotation};boxes.push(box);
+  if(GL.on){txmGL.M=[k,0,0,k,0,0];txmGL.st=[];txmGL.globalAlpha=1;txmGL.a0=1;txmGL.mode=BMODE[o.blend]||0;txmEnv.ctx=txmGL;TXI.drawLayer(txmEnv,l,t-o.start,false);
+return}
   ctx.save();ctx.setTransform(k,0,0,k,0,0);ctx.globalAlpha=1;ctx.globalCompositeOperation=BLEND[o.blend]||'source-over';txmEnv.ctx=ctx;TXI.drawLayer(txmEnv,l,t-o.start,false);ctx.restore()}
 /* шрифты: Arial + шрифты редактора (Google Fonts) */
 const txmFonts=()=>[['Arial','Arial',''],...A.fonts.map(f=>[f.family,f.name||f.family,f.id])];
@@ -1086,7 +1092,7 @@ function textSprite(x,qs){const st=x.style,fam=fontFamily(x.font),bold=st.format
   sp={c,cw,ch,w,h,pad};if(sprites.size>40){sprites.forEach(s=>s.gt&&GL.del(s.gt));sprites.clear()}sprites.set(key,sp);return sp}
 function drawText(x,t){const W=cv.width,H=cv.height,st=x.style,v=valAt(x,t),size=v.scale/100*W,bold=st.formats.includes('bold');ensureFont(x.font,bold?700:400);
   const qs=Math.max(8,Math.round(size/4)*4),f=size/qs,sp=textSprite(x,qs),w=sp.w*f,h=sp.h*f,pad=sp.pad*f;
-  const an=animState(x,t),cx=v.x*W,cy=v.y*H;boxes.push({id:x.id,cx,cy,w:w+pad*2,h:h+pad*2,rot:v.rot});
+  const an=animState(x,t),cx=v.x*W,cy=v.y*H;boxes.push({id:x.id,cx:cx+an.dx*size*3,cy:cy+an.dy*size*3,w:w+pad*2,h:h+pad*2,rot:v.rot});
   if(an.a<=0)return;
   if(GL.on){const tex=sp.gt||(sp.gt=GL.canvasTex(sp.c));
     const fx=an.clip||an.blur>0.3?{clip:an.clip,blur:an.blur>0.3?an.blur*qs/60:0,sz:[sp.cw,sp.ch],box:[sp.w+sp.pad*2,sp.h+sp.pad*2]}:null;
@@ -1215,14 +1221,15 @@ function endReorder(d){$('strip').style.display='none';tk.style.opacity=1;if(d.t
 /* ================= Слои на кадре: перенос, масштаб и поворот пальцами ================= */
 let cvDrag=null;const cvPtrs=new Map();
 function toCanvas(e){const r=cv.getBoundingClientRect(),k=cv.width/r.width;return{x:(e.clientX-r.left)*k,y:(e.clientY-r.top)*k,k}}
-function hitBox(p){for(const b of [...boxes].reverse()){const a=-b.rot*Math.PI/180,dx=p.x-b.cx,dy=p.y-b.cy,lx=dx*Math.cos(a)-dy*Math.sin(a),ly=dx*Math.sin(a)+dy*Math.cos(a);if(Math.abs(lx)<=b.w/2&&Math.abs(ly)<=b.h/2)return b}return null}
+function hitBox(p,list=boxes){for(const b of [...list].reverse()){const a=-b.rot*Math.PI/180,dx=p.x-b.cx,dy=p.y-b.cy,lx=dx*Math.cos(a)-dy*Math.sin(a),ly=dx*Math.sin(a)+dy*Math.cos(a);if(Math.abs(lx)<=b.w/2&&Math.abs(ly)<=b.h/2)return b}return null}
 function onHandle(p,b){const a=b.rot*Math.PI/180,hx=b.cx+(b.w/2)*Math.cos(a)-(b.h/2)*Math.sin(a),hy=b.cy+(b.w/2)*Math.sin(a)+(b.h/2)*Math.cos(a);return Math.hypot(p.x-hx,p.y-hy)<cv.width/16}
 cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);const p=toCanvas(e);cvPtrs.set(e.pointerId,p);
   const o=sel?.type==='o'?find(sel):null;
   if(cvPtrs.size===2&&o&&cvDrag){const [a,b]=[...cvPtrs.values()];cvDrag.mode='pinch';cvDrag.d0=Math.hypot(a.x-b.x,a.y-b.y);cvDrag.a0=Math.atan2(b.y-a.y,b.x-a.x);cvDrag.v=valAt(o,T);return}
   const cur=o&&boxes.find(b=>b.id===o.id);
   if(cur&&onHandle(p,cur)){if(playing)pause();cvDrag={mode:'handle',o,v:valAt(o,T),b:cur,p0:p,before:snapState()};return}
-  const b=hitBox(p);if(!b){if(sel?.type==='o'){sel=null;changed()}cvDrag=null;return}
+  // выбранный слой имеет приоритет: нажали внутри его рамки — двигаем его, даже если сверху лежит другой (как в APK)
+  const inSel=cur&&hitBox(p,[cur]);const b=inSel||hitBox(p);if(!b){if(sel?.type==='o'){sel=null;changed()}cvDrag=null;return}
   if(playing)pause();sel={type:'o',id:b.id};const ob=find(sel);cvDrag={mode:'move',o:ob,v:valAt(ob,T),p0:p,before:snapState()};changed()});
 cv.addEventListener('pointermove',e=>{if(!cvPtrs.has(e.pointerId)||!cvDrag)return;const p=toCanvas(e);cvPtrs.set(e.pointerId,p);const {o,v}=cvDrag,W=cv.width,H=cv.height;
   if(cvDrag.mode==='move'){let nx=v.x+(p.x-cvDrag.p0.x)/W,ny=v.y+(p.y-cvDrag.p0.y)/H;if(Math.abs(nx-.5)<.015)nx=.5;if(Math.abs(ny-.5)<.015)ny=.5;setTf(o,{x:nx,y:ny})}
@@ -1724,7 +1731,7 @@ async function openProject(p){toast('Открываю…');for(const id in media
   const files={};for(const b of new Set(p.media.map(m=>m.base))){files[b]=await tx('files','readonly',s=>s.get(p.id+'/'+b))}
   for(const mm of p.media.filter(m=>m.id===m.base)){const f=files[mm.base];if(!f)continue;const file=f instanceof File?f:new File([f],mm.name,{type:mm.type});
     await new Promise(res=>{const url=URL.createObjectURL(file);if(mm.kind==='image'){const im=new Image();im.onload=()=>{media[mm.id]={kind:'image',el:im,url,dur:Infinity,thumb:url,name:mm.name,file,w:im.naturalWidth,h:im.naturalHeight};res()};im.onerror=res;im.src=url;return}
-      const el=makeEl(mm.kind==='audio'&&!file.type.startsWith('video')?'audio':'video',url),m={kind:mm.kind,el,url,dur:0,thumb:null,name:mm.name,file};el.onloadedmetadata=()=>{m.dur=el.duration;m.w=el.videoWidth;m.h=el.videoHeight;media[mm.id]=m;route(m);if(m.kind==='video')makeThumb(m);if(m.kind==='audio')peaks(m,file);res()};el.onerror=res;el.load()})}
+      const el=makeEl(mm.kind==='audio'&&!file.type.startsWith('video')?'audio':'video',url),m={kind:mm.kind,el,url,dur:0,thumb:null,name:mm.name,file};el.onloadedmetadata=()=>{m.dur=el.duration;m.w=el.videoWidth;m.h=el.videoHeight;media[mm.id]=m;noPicture(m);route(m);if(m.kind==='video')makeThumb(m);if(m.kind==='audio')peaks(m,file);res()};el.onerror=res;el.load()})}
   for(const mm of p.media.filter(m=>m.id!==m.base)){const b=media[mm.base];if(!b)continue;const el=makeEl(b.kind==='audio'?'audio':'video',b.url);media[mm.id]={...b,el,gain:null,base:mm.base};route(media[mm.id])}
   curProj={...p,stored:[...new Set(p.media.map(m=>m.base))]};Object.assign(S,{clips:[],ov:[],audios:[],markers:[]},p.state||{});$('ratio').value=S.ratio;setRatio();undoS.length=redoS.length=0;sel=null;T=0;changed();closeProjects()}
 async function deleteProject(p){await tx('projects','readwrite',s=>s.delete(p.id));for(const m of p.media)await tx('files','readwrite',s=>s.delete(p.id+'/'+m.base));if(curProj?.id===p.id)curProj=null;showProjects()}
