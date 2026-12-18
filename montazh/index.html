@@ -916,10 +916,16 @@ const ACT={
     const c={id:nid('c'),src:o.src,in:o.in,out:o.out,speed:o.speed,vol:o.vol,fit:'contain',fadeIn:0,fadeOut:0,flipH:o.flipH,flipV:!!o.flipV};S.clips.splice(at,0,c);sel={type:'v',id:c.id};compactRows()}),
   speed:()=>speedSheet('regular'),remap:()=>remapSheet(),crop:()=>cropSheet(),
   reverse:()=>commit(()=>{const s=find(sel);s.preset=s.preset==='REVERSE'?null:'REVERSE';s.curve=null}),
-  freeze:()=>{const s=find(sel),o=seq().find(q=>q.c.id===s.id);if(!o)return;const r=T-o.start;if(r<0||r>o.end-o.start)return toast('Поставьте курсор внутрь клипа');if(!monotonic(s)||s.hold)return toast('Сначала удалите ремап времени');
-    commit(()=>{const at=srcAt(s,r),i=S.clips.indexOf(s);const fr={...structuredClone(s),id:nid('c'),in:at,out:at+.04,hold:2,preset:null,curve:null,fadeIn:0,fadeOut:0};
-      if(r<.05)S.clips.splice(i,0,fr);else if(r>clipDur(s)-.05)S.clips.splice(i+1,0,fr);else{const tail={...structuredClone(s),id:nid('c'),in:at,fadeIn:0};s.out=at;s.fadeOut=0;S.clips.splice(i+1,0,fr,tail)}
-      sel={type:'v',id:fr.id}})},
+  // Стоп-кадр как в APK (s40 → li5.j): кадр под курсором сохраняется в JPEG и кладётся НАЛОЖЕНИЕМ на 3 секунды (Visual$Image)
+  freeze:async()=>{const s=find(sel);if(!s)return;const m=media[s.src];if(m?.kind!=='video')return toast('Стоп-кадр делается из видео');
+    const st=sel.type==='v'?seq().find(q=>q.c.id===s.id)?.start:s.start,r=T-st,d=sel.type==='v'?clipDur(s):ovDur(s);if(r<0||r>d)return toast('Поставьте курсор внутрь клипа');
+    const want=srcAt(s,r);if(Math.abs(m.el.currentTime-want)>.03)await new Promise(ok=>{m.el.addEventListener('seeked',ok,{once:true});m.el.currentTime=want});
+    const w=m.el.videoWidth,h=m.el.videoHeight,c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');g.drawImage(m.el,0,0,w,h);
+    const blob=await new Promise(ok=>c.toBlob(ok,'image/jpeg',1));const id=await loadFile(new File([blob],'freeze.jpg',{type:'image/jpeg'}));if(!id)return;
+    const W=cv.width,H=cv.height,fitW=Math.min(W,H*w/h)/W,covW=Math.max(W,H*w/h)/W;
+    commit(()=>{const o=newMediaOverlay(id,T);o.in=0;o.out=3;
+      if(sel.type==='v'){o.tf={x:.5,y:.5,scale:s.fit==='cover'?covW:fitW,rot:0};o.flipH=!!s.flipH;o.flipV=!!s.flipV}else{o.tf={...valAt(s,T)};delete o.tf.opacity;o.flipH=s.flipH;o.flipV=s.flipV;o.blend=s.blend}
+      o.row=freeRow(S.ov,o.start,o.start+3);S.ov.push(o);sel={type:'o',id:o.id}});toast(L_('freeze'))},
   vol:()=>sheet(L_('volume'),[['vol',L_('volume'),0,2,.05,v=>Math.round(v*100)+'%']]),
   fade:()=>sheet(sel.type==='v'?'Появление из чёрного':L_('volume_fade'),[['fadeIn','В начале',0,3,.1,v=>v+' с'],['fadeOut','В конце',0,3,.1,v=>v+' с']]),
   track:()=>startTrackUI('o'),stab:()=>startTrackUI('v'),
