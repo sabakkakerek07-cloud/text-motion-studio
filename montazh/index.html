@@ -72,6 +72,22 @@ body.fs #app{background:#000}body.fs #stage{padding:0}body.fs #glc,body.fs #cv{b
 .tb span{max-width:100%;white-space:normal;line-height:13px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-word;hyphens:auto}
 .tb.back{width:48px;min-width:48px;height:56px;margin:0 6px 0 4px;border-radius:14px}
 #cv.vsel{outline:2px solid #fff;outline-offset:-2px;border-radius:0}
+
+/* «Готово» в каждой панели (справа вверху, как кнопка подтверждения в APK) */
+#edDone{position:absolute;right:12px;top:10px;height:36px;padding:0 16px;border-radius:18px;background:var(--sel);color:var(--selink);font:500 14px/20px Roboto,system-ui,sans-serif;pointer-events:auto}
+/* шрифты: две строки, листаются вбок — не занимают пол-экрана */
+.fonts.hscroll{display:grid;grid-auto-flow:column;grid-template-rows:repeat(2,40px);grid-auto-columns:118px;grid-template-columns:none;gap:8px;overflow-x:auto;overflow-y:hidden;max-height:none;scrollbar-width:none;padding-bottom:2px}
+.fonts.hscroll::-webkit-scrollbar{display:none}
+.fonts.hscroll .fnt{height:40px;border-radius:10px;padding:4px 8px}
+.fonts.hscroll .fp{max-width:100px;max-height:22px}
+/* компактные строки для Text Motion: подпись и значение сверху, ползунок под ними */
+.srow{margin:6px 0 2px}.srow div{display:flex;justify-content:space-between;font-size:13px;line-height:18px;color:var(--ink)}
+.srow div span{color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.srow output{font-weight:500;font-variant-numeric:tabular-nums}
+.srow input[type=range]{width:100%;height:28px;display:block}
+.hrow{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:4px 0 8px;flex-wrap:nowrap}.hrow::-webkit-scrollbar{display:none}
+.hrow .chip{height:32px;padding:0 12px;font-size:13px;border-radius:8px}
+.sublab{font-size:13px;color:var(--mute);margin:8px 0 2px}
+.crow{display:flex;align-items:center;justify-content:space-between;margin:6px 0;font-size:13px;color:var(--mute)}
 </style>
 </head>
 <body>
@@ -91,7 +107,7 @@ body.fs #app{background:#000}body.fs #stage{padding:0}body.fs #glc,body.fs #cv{b
 <div id="app">
 <header id="top">
   <button class="ib" id="projBtn" title="Проекты" data-ic="arrow_back"></button>
-  <div id="edTop"><button class="ib" id="edClose" title="Свернуть" data-ic="expand_more"></button><b id="edTitle"></b></div>
+  <div id="edTop"><button class="ib" id="edClose" title="Свернуть" data-ic="expand_more"></button><b id="edTitle"></b><button id="edDone">Готово</button></div>
   <button id="ratioBtn" title="Соотношение сторон"><i></i><b id="ratioLbl">Исходный</b><s data-ic="expand_more"></s></button>
   <button class="ib" id="exp" title="Экспорт" data-ic="export"></button>
   <select id="ratio"><option value="orig">orig</option><option value="9:16">9:16</option><option value="16:9">16:9</option><option value="1:1">1:1</option><option value="4:3">4:3</option><option value="3:2">3:2</option><option value="2:3">2:3</option><option value="4:5">4:5</option><option value="21:9">21:9</option><option value="9:21">9:21</option></select>
@@ -1007,39 +1023,35 @@ const txmFmt=(k,v)=>{const st=TXK.RANGES[k]?.[2]||1;return st<1?(+v).toFixed(st<
 let txmTab='text';
 function txmSheet(tab){const o=find(sel);if(!o||o.kind!=='txm'||!txmOK())return;if(tab)txmTab=tab;const x=o.txm,u=txmUserTpl(),def=txmDefName();
   const val=k=>k==='x'?o.tf.x*100:k==='y'?o.tf.y*100:x[k];
-  const sl=k=>{const r=TXK.RANGES[k];return slider('tx_'+k,esc(r[3]),r[0],r[1],r[2],val(k),v=>txmFmt(k,v))};
-  const col=(k,lab)=>`<div class="row"><label>${lab}</label><input type="color" id="tx_${k}" value="${x[k]}" class="txcol"></div>`;
-  const tog=(k,lab)=>`<div class="row"><label>${lab}</label><button class="chip${x[k]?' on':''}" id="tx_${k}" style="margin-left:auto">${x[k]?'Вкл':'Выкл'}</button></div>`;
-  const sel_=(k,map)=>`<div class="chips" id="tx_${k}">${Object.entries(map).map(([v,l])=>`<button class="chip${x[k]===v?' on':''}" data-v="${v}">${esc(l)}</button>`).join('')}</div>`;
+  const sl=k=>{const r=TXK.RANGES[k],v=val(k);return`<div class="srow"><div><span>${esc(r[3])}</span><output id="tx_${k}o">${txmFmt(k,v)}</output></div><input type="range" id="tx_${k}" min="${r[0]}" max="${r[1]}" step="${r[2]}" value="${v}"></div>`};
+  const col=(k,lab)=>`<div class="crow"><span>${lab}</span><input type="color" id="tx_${k}" value="${x[k]}" class="txcol"></div>`;
+  const tog=(k,lab)=>`<div class="crow"><span>${lab}</span><button class="chip${x[k]?' on':''}" id="tx_${k}" style="height:30px;padding:0 12px;font-size:13px">${x[k]?'Вкл':'Выкл'}</button></div>`;
+  const sel_=(k,map)=>`<div class="hrow" id="tx_${k}">${Object.entries(map).map(([v,l])=>`<button class="chip${x[k]===v?' on':''}" data-v="${v}">${esc(l)}</button>`).join('')}</div>`;
   const tpls=[...Object.keys(TXK.TEMPLATES).map(n=>[n,0]),...Object.keys(u).map(n=>[n,1])];
   let body='';
-  if(txmTab==='text')body=`<textarea id="tx_text" class="txin" rows="2" maxlength="250">${esc(x.text)}</textarea>
-    <div class="row wide"><label>Шаблоны</label></div>
-    <div class="chips" id="txtpl">${tpls.map(([n,mine])=>`<button class="chip${o.tplName===n?' on':''}" data-v="${esc(n)}">${n===def?'★ ':''}${esc(n)}${mine?' <b data-del="'+esc(n)+'">×</b>':''}</button>`).join('')}</div>
-    <div class="chips"><button class="chip" id="txsave">Сохранить как шаблон</button><button class="chip" id="txdef">Шаблон для новых текстов</button><button class="chip" id="txall">Применить ко всем Text Motion</button></div>
-    <div class="chips"><button class="chip" id="txexp">Экспорт шаблонов</button><button class="chip" id="tximp">Импорт шаблонов</button><input type="file" id="tximpf" accept=".json,application/json" hidden></div>
-    <p class="hint">Шаблон хранит все настройки (вид, форму, контур, эффекты, анимацию, кривую, положение). Текст и время слоя при применении не меняются.</p>`;
-  else if(txmTab==='look')body=`<div class="row wide"><label>Шрифт</label></div><div class="chips" id="tx_font">${txmFonts().map(([fam,lab,id])=>`<button class="chip${x.font===fam?' on':''}" data-v="${esc(fam)}" data-id="${esc(id)}" style="font-family:'${esc(fam)}'">${esc(lab)}</button>`).join('')}</div>
-    <div class="row wide"><label>Жирность</label></div>${sel_('weight',{400:'400',500:'500',600:'600',700:'700',800:'800',900:'900'})}
+  if(txmTab==='text')body=`<div class="tin">${ic('text')}<input id="tx_text" class="sheet-in" maxlength="250" placeholder="${esc(L_('hint_write_text'))}" value="${esc(x.text)}"></div>
+    <div class="sublab">Шаблоны</div>
+    <div class="hrow" id="txtpl">${tpls.map(([n,mine])=>`<button class="chip${o.tplName===n?' on':''}" data-v="${esc(n)}">${n===def?'★ ':''}${esc(n)}${mine?' <b data-del="'+esc(n)+'">×</b>':''}</button>`).join('')}</div>
+    <div class="hrow"><button class="chip" id="txsave">${ic('add')} Сохранить шаблон</button><button class="chip" id="txdef">★ Для новых</button><button class="chip" id="txall">Ко всем Text Motion</button><button class="chip" id="txexp">Экспорт</button><button class="chip" id="tximp">Импорт</button><input type="file" id="tximpf" accept=".json,application/json" hidden></div>`;
+  else if(txmTab==='look')body=`<div class="sublab">Шрифт</div><div class="hrow" id="tx_font">${txmFonts().map(([fam,lab,id])=>`<button class="chip${x.font===fam?' on':''}" data-v="${esc(fam)}" data-id="${esc(id)}" style="font-family:'${esc(fam)}'">${esc(lab)}</button>`).join('')}</div>
+    <div class="sublab">Жирность</div>${sel_('weight',{400:'400',500:'500',600:'600',700:'700',800:'800',900:'900'})}
     ${col('color','Цвет текста')}${TXM_GROUPS.look.map(sl).join('')}${tog('fit','Уменьшать, если не помещается')}`;
   else if(txmTab==='form')body=TXM_GROUPS.form.map(sl).join('');
   else if(txmTab==='path')body=`${sel_('path',TXM_PATH)}${TXM_GROUPS.path.map(sl).join('')}`;
   else if(txmTab==='fx')body=`${col('glowColor','Цвет свечения')}${sl('glow')}${sl('glowBlur')}${col('shadowColor','Цвет тени')}${['shadow','sx','sy','shadowBlur'].map(sl).join('')}${col('strokeColor','Цвет обводки')}${sl('stroke')}`;
-  else body=`<div class="row wide"><label>Тип появления</label></div>${sel_('preset',TXM_PRESET)}<div class="row wide"><label>Откуда прилетает</label></div>${sel_('dir',TXM_DIR)}
+  else body=`<div class="sublab">Тип появления</div>${sel_('preset',TXM_PRESET)}<div class="sublab">Откуда прилетает</div>${sel_('dir',TXM_DIR)}
     ${TXM_GROUPS.anim.map(sl).join('')}${tog('autoLetters','Авто-отскок для длинных слов')}
-    <div class="row wide"><label>Кривая прилёта слова</label><button class="chip" id="txcr0" style="margin-left:auto">${L_('reset')}</button></div><canvas id="txcrv" class="txcrv"></canvas>`;
-  openSheet(`<h3>Text Motion<button>${L_('done')}</button></h3><div class="chips txtabs" id="txtab">${TXM_TABS.map(([k,l])=>`<button class="chip${txmTab===k?' on':''}" data-v="${k}">${l}</button>`).join('')}</div>${body}
-    <div class="chips"><button class="chip" id="txplay">▶ Проиграть слой</button></div>`);
+    <div class="crow"><span>Кривая прилёта слова</span><button class="chip" id="txcr0" style="height:30px;padding:0 12px;font-size:13px">${L_('reset')}</button></div><canvas id="txcrv" class="txcrv"></canvas>`;
+  openSheet(`<h3>Text Motion<button>${L_('done')}</button></h3><div class="tabs" id="txtab">${TXM_TABS.map(([k,l])=>`<button class="tab${txmTab===k?' on':''}" data-v="${k}">${l}</button>`).join('')}</div>${body}`);
   const redraw=()=>{renderTL();if(!playing)draw()};
   const setX=(k,v)=>{o.txm[k]=v;o.tplName='';redraw()};
   pick('txtab',v=>txmSheet(v));
-  $('txplay').onclick=()=>{seekTo(o.start);play()};
   for(const k of Object.keys(TXK.RANGES))bindRange('tx_'+k,v=>{if(k==='x')o.tf.x=v/100;else if(k==='y')o.tf.y=v/100;else o.txm[k]=v;o.tplName='';redraw()},v=>txmFmt(k,v));
   for(const k of TXK.COLORS){const el=$('tx_'+k);if(el)el.oninput=e=>setX(k,e.target.value)}
   for(const k of ['fit','autoLetters']){const el=$('tx_'+k);if(el)el.onclick=()=>{setX(k,!o.txm[k]);txmSheet()}}
   for(const k of ['weight','path','preset','dir'])pick('tx_'+k,v=>setX(k,v));
   pick('tx_font',(v,b)=>{o.txm.font=v;o.txm.fid=b.dataset.id||'';if(o.txm.fid)ensureFont(o.txm.fid,700);o.tplName='';redraw()});
-  const ta=$('tx_text');if(ta)ta.oninput=()=>{o.txm.text=ta.value.replace(/\n/g,' ').slice(0,250);redraw()};
+  const ta=$('tx_text');if(ta){ta.oninput=()=>{o.txm.text=ta.value.slice(0,250);redraw()};ta.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();ta.blur()}}}
   if(txmTab==='text'){
     $('txtpl').onclick=e=>{const d=e.target.closest('[data-del]');if(d){e.stopPropagation();const all=txmUserTpl();delete all[d.dataset.del];txmSaveTpl(all);if(txmDefName()===d.dataset.del)txmSetDef('');txmSheet();return}
       const b=e.target.closest('[data-v]');if(!b)return;txmApply(o,b.dataset.v);redraw();txmSheet()};
@@ -1316,7 +1328,7 @@ const ACT={
   fade:()=>sheet(sel.type==='v'?'Появление из чёрного':L_('volume_fade'),[['fadeIn','В начале',0,3,.1,v=>v+' с'],['fadeOut','В конце',0,3,.1,v=>v+' с']]),
   track:()=>startTrackUI('o'),stab:()=>startTrackUI('v'),
   opacity:()=>opacitySheet(),blend:()=>blendSheet(),markers:()=>markerSheet(),
-  editText:()=>styleSheet('fonts'),styleText:()=>styleSheet('style'),anim:()=>animSheet('in')};
+  editText:()=>styleSheet(null),styleText:()=>styleSheet('style'),anim:()=>animSheet('in')};
 function newText(){return{id:nid('o'),kind:'text',text:'Текст',start:T,dur:3,row:0,tf:{x:.5,y:.5,scale:9,rot:0},opacity:1,blend:'NORMAL',flipH:false,flipV:false,kf:[],font:'ROBOTO',
   style:{color:'#ffffff',alpha:1,formats:['bold'],stroke:{color:'#000000',width:0},shadow:{on:true,color:'#000000',radius:15,dx:0,dy:4},bg:{shape:'none',color:'#000000',alpha:.8,radius:25},layout:{align:'center',line:1.2,letter:0}},
   anim:{entrance:{id:'pop_in',dur:.7,ease:'ease_out'},exit:null,loop:null}}}
@@ -1329,7 +1341,7 @@ new MutationObserver(()=>{const on=sh.classList.contains('on');document.body.cla
   requestAnimationFrame(fitCanvas)}).observe(sh,{attributes:true,attributeFilter:['class']});
 new ResizeObserver(()=>{document.documentElement.style.setProperty('--shH',sh.classList.contains('on')?sh.offsetHeight+'px':'0px');fitCanvas()}).observe(sh);
 new ResizeObserver(()=>fitCanvas()).observe($('cvw'));
-$('edClose').onclick=()=>{const b=sh.querySelector('h3 button');b?b.click():closeSheet()};
+$('edClose').onclick=$('edDone').onclick=()=>{const b=sh.querySelector('h3 button');b?b.click():closeSheet()};
 function closeSheet(){sh.classList.remove('on');if(sheetBefore&&sheetBefore!==snapState()){undoS.push(sheetBefore);redoS.length=0}sheetBefore=null;changed()}
 function openSheet(html){const keep=sh.classList.contains('on')?sheetBefore:null;sheetBefore=keep||snapState();sh.innerHTML='<i class="grab"></i>'+html;sh.classList.add('on');const b=sh.querySelector('h3 button');if(b&&!b.onclick)b.onclick=closeSheet;sh.querySelector('.grab').onclick=()=>{const c=sh.querySelector('h3 button');c?c.click():closeSheet()}}
 function sheet(title,rows){const s=find(sel);if(!s)return;
@@ -1354,11 +1366,11 @@ function textSheet(){const x=find(sel);if(!x||x.kind!=='text')return;
   $('tx').oninput=e=>{x.text=e.target.value||' ';renderTL()};setTimeout(()=>$('tx').focus(),250)}
 const TABS=[['fonts','text_param_fonts'],['style','text_param_style'],['stroke','text_param_stroke'],['shadow','text_param_shadow'],['bg','background'],['layout','text_param_layout'],['alpha','text_param_alpha']];
 function styleSheet(tab){const x=find(sel);if(!x||x.kind!=='text')return;const st=x.style;
-  let body='';
+  let body='';const typing=!tab;
   if(tab==='style')body=`<div class="row"><label>${L_('color')}</label>${swatches('co',st.color)}</div>
     <div class="row"><label>Начертание</label><div class="chips" id="fm" data-multi="1">${[['bold','format_bold'],['italic','format_italic'],['underline','format_underline'],['strike','format_strikethrough']].map(([k,i])=>`<button class="chip ico${st.formats.includes(k)?' on':''}" data-v="${k}">${ic(i)}</button>`).join('')}</div></div>
     ${slider('sz','Размер',3,24,.5,valAt(x,T).scale)}`;
-  if(tab==='fonts')body=`<div class="fonts" id="fl">${A.fonts.map(f=>`<button class="fnt${x.font===f.id?' on':''}" data-v="${f.id}" title="${esc(f.family)}">${f.preview?`<svg viewBox="${f.preview[0]}" class="fp" style="width:${Math.min(112,24*f.preview[0].split(' ')[2]/f.preview[0].split(' ')[3])}px">${f.preview[1]}</svg>`:esc(f.family)}</button>`).join('')}</div>`;
+  if(tab==='fonts')body=`<div class="fonts hscroll" id="fl">${A.fonts.map(f=>`<button class="fnt${x.font===f.id?' on':''}" data-v="${f.id}" title="${esc(f.family)}">${f.preview?`<svg viewBox="${f.preview[0]}" class="fp" style="width:${Math.min(112,24*f.preview[0].split(' ')[2]/f.preview[0].split(' ')[3])}px">${f.preview[1]}</svg>`:esc(f.family)}</button>`).join('')}</div>`;
   if(tab==='layout')body=`<div class="row"><label>Выравнивание</label><div class="chips" id="al">${[['left','format_align_left'],['center','format_align_center'],['right','format_align_right']].map(([k,i])=>`<button class="chip ico${st.layout.align===k?' on':''}" data-v="${k}">${ic(i)}</button>`).join('')}</div></div>
     ${slider('ls','Межстрочный',.8,2.4,.05,st.layout.line)}${slider('lt','Межбуквенный',-2,10,.1,st.layout.letter)}`;
   if(tab==='stroke')body=`${slider('sw','Толщина',0,30,.5,st.stroke.width)}<div class="row"><label>${L_('color')}</label>${swatches('sc',st.stroke.color)}</div>`;
@@ -1367,7 +1379,10 @@ function styleSheet(tab){const x=find(sel);if(!x||x.kind!=='text')return;const s
     <div class="row"><label>${L_('color')}</label>${swatches('bc',st.bg.color)}</div>${slider('ba','Плотность',0,1,.05,st.bg.alpha,v=>Math.round(v*100)+'%')}${slider('br','Скругление',0,100,1,st.bg.radius)}`;
   if(tab==='alpha')body=slider('op',L_('text_param_alpha'),0,1,.05,st.alpha,v=>Math.round(v*100)+'%');
   openSheet(`<h3>${esc(L_('history_edit_text'))}<button>${L_('done')}</button></h3><div class="tin">${ic('text')}<input id="tx1" class="sheet-in" placeholder="${esc(L_('hint_write_text'))}" value="${esc(x.text==='Текст'?'':x.text)}"></div><div class="tabs">${TABS.map(([k,s])=>`<button class="tab${k===tab?' on':''}" data-t="${k}">${L_(s)}</button>`).join('')}</div>${body}`);
-  sh.querySelector('.tabs').onclick=e=>{const b=e.target.closest('[data-t]');if(b)styleSheet(b.dataset.t)};
+  sh.querySelector('.tabs').onclick=e=>{const b=e.target.closest('[data-t]');if(!b)return;$('tx1').blur();styleSheet(b.dataset.t===tab?null:b.dataset.t)};
+  // как в APK: без вкладки — только поле ввода и клавиатура; вкладка открыта — клавиатура прячется, видно её содержимое
+  if(typing)setTimeout(()=>{const i=$('tx1');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}},200);
+  $('tx1').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();closeSheet()}};
   $('tx1').oninput=e=>{x.text=e.target.value||L_('hint_write_text');renderTL()};
   pick('co',v=>st.color=v);pick('sc',v=>st.stroke.color=v);pick('shc',v=>st.shadow.color=v);pick('bc',v=>st.bg.color=v);
   pick('fm',(v,b)=>{const i=st.formats.indexOf(v);if(i<0)st.formats.push(v);else st.formats.splice(i,1);b.classList.toggle('on',i<0)});
@@ -1572,7 +1587,23 @@ function markerSheet(){const srcName={project:'beats_source_project',music:'beat
   $('mNext').onclick=()=>{const m=S.markers.find(m=>m.t>T+1/60);m?seekTo(m.t):toast(L_('markers_none_after'))};
   $('bGo').onclick=genBeats}
 /* --- анализ звука --- */
-async function decodeOf(m){if(m.buf)return m.buf;const f=m.file||media[m.base]?.file;if(!f)return null;try{ensureAudio();m.buf=await (actx||new AudioContext()).decodeAudioData(await f.arrayBuffer())}catch(e){m.buf=null}return m.buf}
+/** Звук файла в PCM. Сначала decodeAudioData; если браузер не справился (большой .MOV с iPhone и т. п.) —
+    разбираем контейнер mp4box и декодируем дорожку AudioDecoder'ом (WebCodecs). */
+async function decodeOf(m){if(m.buf)return m.buf;const base=m.base?media[m.base]:m;if(base?.buf)return m.buf=base.buf;const f=m.file||base?.file;if(!f)return null;ensureAudio();
+  try{m.buf=await (actx||new AudioContext()).decodeAudioData(await f.arrayBuffer())}catch(e){console.warn('decodeAudioData',e);m.buf=null}
+  if(!m.buf)try{m.buf=await demuxAudio(f)}catch(e){console.warn('demuxAudio',e);m.buf=null}
+  if(base&&m.buf)base.buf=m.buf;return m.buf}
+async function demuxAudio(file){if(!window.AudioDecoder||typeof MP4Box==='undefined')return null;
+  const mp=MP4Box.createFile();let at=null,err=null,dec=null,ch=2,sr=48000,ready=false;const pcm=[];
+  mp.onError=e=>err=e;
+  mp.onReady=i=>{ready=true;at=i.audioTracks[0];if(!at)return;ch=at.audio.channel_count;sr=at.audio.sample_rate;const asc=pxAsc(mp.getTrackById(at.id));
+    dec=new AudioDecoder({output:d=>{const n=d.numberOfFrames,c=[];for(let k=0;k<d.numberOfChannels;k++){const a=new Float32Array(n);d.copyTo(a,{planeIndex:k,format:'f32-planar'});c.push(a)}pcm.push(c);d.close()},error:e=>err=e});
+    dec.configure({codec:at.codec,sampleRate:sr,numberOfChannels:ch,...(asc?{description:asc}:{})});mp.setExtractionOptions(at.id,null,{nbSamples:200});mp.start()};
+  mp.onSamples=(id,u,ss)=>{for(const s of ss)dec.decode(new EncodedAudioChunk({type:'key',timestamp:Math.round(s.cts*1e6/s.timescale),duration:Math.round(s.duration*1e6/s.timescale),data:s.data}));if(ss.length)mp.releaseUsedSamples(id,ss[ss.length-1].number+1)};
+  let off=0;const CH=1<<22;while(off<file.size){const b=await file.slice(off,off+CH).arrayBuffer();b.fileStart=off;off+=b.byteLength;mp.appendBuffer(b);if(err)throw err;if(ready&&!at)return null;if(dec)while(dec.decodeQueueSize>50)await new Promise(r=>setTimeout(r,5))}
+  mp.flush();if(!dec)return null;await dec.flush();dec.close();if(err)throw err;
+  const len=pcm.reduce((s,c)=>s+c[0].length,0);if(!len)return null;const out=new AudioBuffer({length:len,numberOfChannels:Math.max(1,ch),sampleRate:sr});
+  for(let k=0;k<out.numberOfChannels;k++){const dst=out.getChannelData(k);let p=0;for(const c of pcm){dst.set(c[Math.min(k,c.length-1)],p);p+=c[0].length}}return out}
 async function analysisMix(src,sr){const dur=total();if(dur<=0)return null;const oc=new OfflineAudioContext(1,Math.ceil(dur*sr),sr);let n=0;
   const put=async(m,start,len,inT,rate,vol)=>{const b=await decodeOf(m);if(!b||len<=0)return;const s=oc.createBufferSource(),g=oc.createGain();s.buffer=b;s.playbackRate.value=rate;g.gain.value=vol;s.connect(g);g.connect(oc.destination);s.start(start,inT,len*rate);n++};
   if(src!=='music')for(const o of seq()){const c=o.c,m=media[c.src];if(m?.kind==='video'&&!c.hold&&monotonic(c))await put(m,o.start,o.end-o.start,c.in,1/F(c),c.vol)}
@@ -1639,8 +1670,10 @@ async function prepFrame(t){const jobs=[];const a=seq().find(o=>t>=o.start&&t<o.
   if(a){const m=media[a.c.src];if(m?.kind==='video')jobs.push(seekEl(m.el,srcAt(a.c,t-a.start)))}
   for(const o of S.ov){if(o.kind!=='video')continue;const r=t-o.start;if(r>=0&&r<ovDur(o))jobs.push(seekEl(media[o.src].el,srcAt(o,r)))}
   await Promise.all(jobs)}
+function aacASC(sr,ch){const fi=[96000,88200,64000,48000,44100,32000,24000,22050,16000,12000,11025,8000,7350].indexOf(sr);const v=(2<<11)|((fi<0?3:fi)<<7)|(ch<<3);return new Uint8Array([v>>8,v&255])}
+function isSilent(ab){for(let k=0;k<ab.numberOfChannels;k++){const d=ab.getChannelData(k);for(let i=0;i<d.length;i+=64)if(Math.abs(d[i])>1e-4)return false}return true}
 async function mixAudio(dur,sr){const oc=new OfflineAudioContext(2,Math.max(1,Math.ceil(dur*sr)),sr);
-  const buf=async m=>{if(m.buf)return m.buf;const f=m.file||media[m.base]?.file;if(!f)return null;try{m.buf=await (actx||new AudioContext()).decodeAudioData(await f.arrayBuffer())}catch(e){m.buf=null}return m.buf};
+  const buf=decodeOf;
   const place=async(m,start,len,inT,rate,vol,fi,fo)=>{const b=await buf(m);if(!b||len<=0)return;const s=oc.createBufferSource();s.buffer=b;s.playbackRate.value=rate;const g=oc.createGain();s.connect(g);g.connect(oc.destination);
     g.gain.setValueAtTime(fi>0?0:vol,start);if(fi>0)g.gain.linearRampToValueAtTime(vol,start+fi);if(fo>0){g.gain.setValueAtTime(vol,Math.max(start,start+len-fo));g.gain.linearRampToValueAtTime(0,start+len)}
     s.start(start,inT,len*rate)};
@@ -1681,7 +1714,10 @@ async function exportWC(){const [W,H]=expSize(),fps=EXP.fps,dur=total(),N=Math.m
   if(!recA)muxer=mkMux(aOk?{ch:2,sr}:null);
   let err=null;const ve=new VideoEncoder({output:(c,m)=>muxer?muxer.addVideoChunk(c,m):vq.push([c,m]),error:e=>err=e});ve.configure(vcfg);
   // звук: сводим всё в OfflineAudioContext и кодируем в AAC
-  if(aOk){$('op').textContent='Свожу звук…';const ab=await mixAudio(dur,sr);const ae=new AudioEncoder({output:(c,m)=>muxer.addAudioChunk(c,m),error:e=>err=e});ae.configure(acfg);
+  if(aOk){$('op').textContent='Свожу звук…';const ab=await mixAudio(dur,sr);if(hasSound&&isSilent(ab))toast('Звук исходного видео не удалось прочитать в этом браузере');let aFirst=true;const ae=new AudioEncoder({output:(c,m)=>{
+      // Safari может не прислать AudioSpecificConfig — без него звук в MP4 не играет. Собираем его сами (AAC-LC).
+      if(aFirst){m={...(m||{}),decoderConfig:{codec:'mp4a.40.2',numberOfChannels:2,sampleRate:sr,...(m?.decoderConfig||{})}};if(!m.decoderConfig.description)m.decoderConfig.description=aacASC(sr,2);aFirst=false}
+      muxer.addAudioChunk(c,m)},error:e=>err=e});ae.configure(acfg);
     const L=ab.getChannelData(0),R=ab.numberOfChannels>1?ab.getChannelData(1):L,step=sr;for(let i=0;i<ab.length;i+=step){const n=Math.min(step,ab.length-i),d=new Float32Array(n*2);d.set(L.subarray(i,i+n),0);d.set(R.subarray(i,i+n),n);
       const ad=new AudioData({format:'f32-planar',sampleRate:sr,numberOfFrames:n,numberOfChannels:2,timestamp:Math.round(i/sr*1e6),data:d});ae.encode(ad);ad.close()}
     await ae.flush();ae.close()}
@@ -1769,7 +1805,7 @@ addEventListener('keydown',e=>{if(e.target.tagName==='TEXTAREA'||e.target.tagNam
 setRatio();changed();loop();
 paintIcons();changed();$('play').innerHTML=ic('play');
 (function loadFonts(n){fetch('app-assets.json').then(r=>r.json()).then(a=>{A={...a,icons:{...a.icons,...A0.icons},str:{...a.str,...A0.str}};changed()}).catch(()=>{if(n<2)setTimeout(()=>loadFonts(n+1),1500)})})(0);
-window.__t=()=>({S,audDur,GL,SHP,sel,T,newText,ACT,media,seekTo,PX,PREV,pxScan,viewSheet,get mclk(){return mclk},draw,previewBg,get bgCache(){return bgCache}});
+window.__t=()=>({S,audDur,GL,SHP,sel,T,newText,ACT,media,seekTo,PX,PREV,pxScan,viewSheet,get mclk(){return mclk},draw,demuxAudio,previewBg,get bgCache(){return bgCache}});
 
 }
 </script>
