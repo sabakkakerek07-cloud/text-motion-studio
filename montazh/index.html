@@ -47,6 +47,31 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .txtabs{flex-wrap:nowrap;overflow-x:auto}.txtabs .chip{flex:none}
 .txcrv{width:100%;height:170px;background:rgba(29,31,32,.5);border:1px solid rgba(230,224,233,.08);border-radius:10px;touch-action:none;display:block;margin:4px 0 8px}
 #txtpl b{margin-left:6px;opacity:.7}
+
+/* Режим редактирования как в APK: панель снизу компактная, превью остаётся видно над ней, таймлайн и тулбар прячутся */
+#edTop{display:none;position:absolute;inset:0;align-items:center;justify-content:center;pointer-events:none}
+#edTop b{font:500 16px/24px Roboto,system-ui,sans-serif;letter-spacing:.15px;color:var(--ink)}
+#edClose{position:absolute;left:0;top:0;width:56px;height:56px;pointer-events:auto}
+#edClose .ai{width:28px;height:28px}
+#top{position:relative}
+body.editing #edTop{display:flex}
+body.editing #projBtn,body.editing #ratioBtn,body.editing #exp{visibility:hidden}
+body.editing #tl,body.editing #tools{display:none}
+body.editing #stage{padding-bottom:var(--shH,0px)}
+body.editing #sheet{max-height:48dvh;box-shadow:0 -6px 24px #0006}
+body.editing #sheet h3{display:none}
+body.editing #sheet .grab{margin-bottom:8px}
+.fnt{height:42px}.fonts{grid-template-columns:repeat(auto-fill,minmax(104px,1fr));max-height:none}
+.anims{grid-template-columns:repeat(auto-fill,minmax(80px,1fr));max-height:none}.an{min-height:64px}
+/* Во весь экран (на iPhone canvas нельзя развернуть системно — делаем сами) */
+body.fs #top,body.fs #tl,body.fs #tools,body.fs #sheet{display:none}
+body.fs #app{background:#000}body.fs #stage{padding:0}body.fs #glc,body.fs #cv{border-radius:0}
+/* Нижний тулбар: кнопки одинаковой ширины, ~6.5 штук на экран (видно, что можно листать), подпись в 2 строки как в APK */
+#tools{gap:0;padding:8px 4px 0;height:64px}
+.tb{width:calc((100vw - 8px)/6.5);min-width:56px;height:58px;padding:0 2px;gap:4px}
+.tb span{max-width:100%;white-space:normal;line-height:13px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-word;hyphens:auto}
+.tb.back{width:48px;min-width:48px;height:56px;margin:0 6px 0 4px;border-radius:14px}
+#cv.vsel{outline:2px solid #fff;outline-offset:-2px;border-radius:0}
 </style>
 </head>
 <body>
@@ -66,6 +91,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 <div id="app">
 <header id="top">
   <button class="ib" id="projBtn" title="Проекты" data-ic="arrow_back"></button>
+  <div id="edTop"><button class="ib" id="edClose" title="Свернуть" data-ic="expand_more"></button><b id="edTitle"></b></div>
   <button id="ratioBtn" title="Соотношение сторон"><i></i><b id="ratioLbl">Исходный</b><s data-ic="expand_more"></s></button>
   <button class="ib" id="exp" title="Экспорт" data-ic="export"></button>
   <select id="ratio"><option value="orig">orig</option><option value="9:16">9:16</option><option value="16:9">16:9</option><option value="1:1">1:1</option><option value="4:3">4:3</option><option value="3:2">3:2</option><option value="2:3">2:3</option><option value="4:5">4:5</option><option value="21:9">21:9</option><option value="9:21">9:21</option></select>
@@ -257,12 +283,13 @@ function previewBg(W,H){if(PREV.bg==='surroundings'||exporting)return null;const
 const PX=(()=>{let s=null;try{s=JSON.parse(localStorage.getItem('tk-proxy')||'null')}catch(e){}return{on:true,res:0,...(s||{}),items:{},queue:[],busy:false,hold:false,dirty:false}})();
 const savePx=()=>{try{localStorage.setItem('tk-proxy',JSON.stringify({on:PX.on,res:PX.res}))}catch(e){}};
 const pxRes=()=>PX.res||720;           // «Авто» — 720p
+const pxCanRT=()=>!!(window.MediaRecorder&&HTMLCanvasElement.prototype.captureStream);
 const pxCan=()=>typeof VideoDecoder!=='undefined'&&typeof VideoEncoder!=='undefined'&&typeof MP4Box!=='undefined'&&typeof Mp4Muxer!=='undefined';
 function pxKey(m){const f=m?.file;return f?[f.name,f.size,f.lastModified,pxRes(),PREV.fps||0].join('|'):null}
 const baseM=id=>media[media[id]?.base||id];
-function pxEligible(m){return m?.kind==='video'&&m.file&&m.w&&Math.min(m.w,m.h)>=pxRes()}
+function pxEligible(m){const w=m?.w||m?.el?.videoWidth,h=m?.h||m?.el?.videoHeight;return m?.kind==='video'&&m.file&&w&&Math.min(w,h)>=pxRes()}
 /** Новые видео → ищем готовый прокси в кэше, иначе ставим в очередь (как ProxyRequest.isAutomatic в APK). */
-async function pxScan(){if(!pxCan())return;for(const id in media){const m=media[id];if(m.base||m.kind!=='video'||!m.file)continue;const k=pxKey(m);if(!k||PX.items[k])continue;
+async function pxScan(){if(!pxCan()&&!pxCanRT())return;for(const id in media){const m=media[id];if(m.base||m.kind!=='video'||!m.file)continue;const k=pxKey(m);if(!k||PX.items[k])continue;
     const it=PX.items[k]={key:k,id,st:'none',p:0,name:m.name,url:null,size:0};
     const b=await pxLoad(k);if(b){it.url=URL.createObjectURL(b);it.size=b.size;it.st='ready';pxApply();pxRefresh();continue}
     if(PX.on&&pxEligible(m)){it.st='queued';PX.queue.push(it)}}
@@ -270,8 +297,10 @@ async function pxScan(){if(!pxCan())return;for(const id in media){const m=media[
 setInterval(()=>{if(!exporting)pxScan()},1500);
 setInterval(()=>{if(PX.hold&&!exporting)pxHold(false)},300);
 async function pxPump(){if(PX.busy)return;const it=PX.queue.shift();if(!it)return;PX.busy=true;
-  try{if(it.st==='queued'){const m=media[it.id];if(m)await pxGen(it,m)}}
-  catch(e){console.warn('proxy',e);if(it.st!=='none')it.st=it.cancel?'none':'failed';it.err=String(e.message||e)}
+  try{if(it.st==='queued'){const m=media[it.id];if(m){
+      if(!pxCan())await pxGenRT(it,m);
+      else try{await pxGen(it,m)}catch(e){if(it.cancel)throw e;console.warn('proxy webcodecs',e);it.err1=String(e.message||e);await pxGenRT(it,m)}}}}
+  catch(e){console.warn('proxy',e);if(it.st!=='none')it.st=it.cancel?'none':'failed';it.err=String(e.message||e)+(it.err1&&it.err1!==String(e.message||e)?' / '+it.err1:'')}
   finally{PX.busy=false;it.cancel=false;pxRefresh();pxPump()}}
 /** Подменяем видео-элементы на прокси (или обратно). Время, громкость, звук — общие. */
 function pxApply(){if(playing){PX.dirty=true;return}PX.dirty=false;
@@ -307,7 +336,7 @@ async function pxGen(it,m){it.st='gen';it.p=0;pxRefresh();const file=m.file,R=px
   const muxer=new Mp4Muxer.Muxer({target:new Mp4Muxer.ArrayBufferTarget(),video:{codec:'avc',width:ow,height:oh,frameRate:fps},
     ...(aac?{audio:{codec:'aac',numberOfChannels:at.audio.channel_count,sampleRate:at.audio.sample_rate}}:{}),fastStart:'in-memory',firstTimestampBehavior:'offset'});
   let err=null,lastKey=-1e12,nextTs=-1e12,firstA=true;const step=1e6/fps;
-  const oc=typeof OffscreenCanvas!=='undefined'?new OffscreenCanvas(ow,oh):Object.assign(document.createElement('canvas'),{width:ow,height:oh}),g=oc.getContext('2d');
+  const oc=Object.assign(document.createElement('canvas'),{width:ow,height:oh}),g=oc.getContext('2d');
   const enc=new VideoEncoder({output:(c,md)=>muxer.addVideoChunk(c,md),error:e=>err=e});enc.configure(ecfg);
   const dec=new VideoDecoder({error:e=>err=e,output:fr=>{try{const ts=fr.timestamp;
       if(fps<srcFps-.5&&ts<nextTs-step*.4)return;nextTs=Math.max(nextTs+step,ts);
@@ -326,6 +355,25 @@ async function pxGen(it,m){it.st='gen';it.p=0;pxRefresh();const file=m.file,R=px
   const blob=new Blob([muxer.target.buffer],{type:'video/mp4'});it.url=URL.createObjectURL(blob);it.size=blob.size;it.p=1;it.st='ready';
   pxSave(it.key,blob);pxApply();pxRefresh()}
 
+/* --- запасной путь (браузер без WebCodecs или он отказал): исходник проигрывается и записывается уменьшенным,
+       в реальном времени (MediaRecorder). Нужен только для плавного монтажа; экспорт всё равно из исходника. --- */
+async function pxGenRT(it,m){const mt=['video/mp4;codecs=avc1.42E01F,mp4a.40.2','video/mp4;codecs=avc1,mp4a','video/mp4','video/webm;codecs=vp8,opus','video/webm'].find(x=>MediaRecorder.isTypeSupported?.(x));
+  if(!mt)throw new Error(it.err1||'нет записи видео');ensureAudio();
+  const R=pxRes(),w0=m.w||m.el.videoWidth,h0=m.h||m.el.videoHeight,k=Math.min(1,R/Math.min(w0,h0)),ow=Math.max(2,Math.round(w0*k/2)*2),oh=Math.max(2,Math.round(h0*k/2)*2);
+  const c=document.createElement('canvas');c.width=ow;c.height=oh;const g=c.getContext('2d');const v=makeEl('video',m.url);v.muted=false;
+  await new Promise((ok,no)=>{if(v.readyState>=1)ok();else{v.onloadedmetadata=ok;v.onerror=()=>no(new Error('видео не открылось'))}});
+  const fps=Math.round(PREV.fps||30),vs=c.captureStream(fps),tracks=[...vs.getVideoTracks()];
+  if(actx){try{const s=actx.createMediaElementSource(v),d=actx.createMediaStreamDestination();s.connect(d);tracks.push(...d.stream.getAudioTracks())}catch(e){}}
+  const rec=new MediaRecorder(new MediaStream(tracks),{mimeType:mt,videoBitsPerSecond:Math.min(8e6,Math.max(1e6,ow*oh*4))}),parts=[];rec.ondataavailable=e=>e.data.size&&parts.push(e.data);
+  const stopped=new Promise(r=>rec.onstop=r);let alive=true;
+  const paint=()=>{if(!alive)return;g.drawImage(v,0,0,ow,oh);it.p=Math.min(.99,v.currentTime/(v.duration||1));pxProg(it);
+    'requestVideoFrameCallback' in v?v.requestVideoFrameCallback(paint):requestAnimationFrame(paint)};
+  v.currentTime=0;await new Promise(r=>v.readyState>=2?r():v.addEventListener('loadeddata',r,{once:true}));g.drawImage(v,0,0,ow,oh);
+  rec.start(500);try{await v.play()}catch(e){alive=false;rec.stop();v.remove();throw new Error('браузер не дал запустить видео — нажмите «Повторить»')}paint();
+  await new Promise(r=>{v.onended=r;const iv=setInterval(()=>{if(it.cancel){clearInterval(iv);r()}},200);v.addEventListener('ended',()=>clearInterval(iv),{once:true})});
+  alive=false;v.pause();rec.stop();await stopped;v.remove();if(it.cancel)throw new Error('cancel');
+  const blob=new Blob(parts,{type:mt.split(';')[0]});it.url=URL.createObjectURL(blob);it.size=blob.size;it.p=1;it.st='ready';it.err='';pxSave(it.key,blob);pxApply();pxRefresh()}
+
 /* --- кэш прокси в IndexedDB (store «proxies») --- */
 function pxLoad(k){return db?new Promise(r=>{try{const q=db.transaction('proxies').objectStore('proxies').get(k);q.onsuccess=()=>r(q.result||null);q.onerror=()=>r(null)}catch(e){r(null)}}):Promise.resolve(null)}
 function pxSave(k,b){try{db?.transaction('proxies','readwrite').objectStore('proxies').put(b,k)}catch(e){}}
@@ -342,7 +390,7 @@ function pxCards(){const vids=Object.keys(media).filter(id=>!media[id].base&&med
   return vids.map(id=>{const m=media[id],k=pxKey(m),it=PX.items[k]||{key:k,id,st:'none',p:0};const [ai,al,act]=pxAction(it);
     return`<div class="pxc" data-k="${esc(k)}" style="background-image:url('${m.thumb||''}')"><span class="pxs">${esc(pxStatus(it))}${it.st==='gen'?' '+Math.round(it.p*100)+'%':''}</span>
       <button class="pxa" data-act="${act}" title="${esc(L_(al))}">${ic(ai)}</button>
-      <div class="pxn"><b>${esc(m.name)}</b><small>${m.w}×${m.h}${it.size?' · '+fmtB(it.size):''}</small></div>
+      <div class="pxn"><b>${esc(m.name)}</b><small>${m.w||m.el.videoWidth}×${m.h||m.el.videoHeight}${it.size?' · '+fmtB(it.size):''}</small>${it.st==='failed'&&it.err?`<small style="color:#F2B8B5">${esc(it.err.slice(0,80))}</small>`:''}</div>
       ${it.st==='gen'?`<i class="pxp" style="width:${it.p*100}%"></i>`:''}</div>`}).join('')}
 function pxProg(it){const c=document.querySelector(`.pxc[data-k="${CSS.escape(it.key)}"]`);if(!c)return;const s=c.querySelector('.pxs'),p=c.querySelector('.pxp');if(s)s.textContent=pxStatus(it)+' '+Math.round(it.p*100)+'%';if(p)p.style.width=it.p*100+'%';else pxRefresh()}
 function pxRefresh(){const box=document.getElementById('pxcards');if(box)box.innerHTML=pxCards();const cs=document.getElementById('pxcs');if(cs)pxCacheSize(n=>cs.textContent=L_('proxy_cache_size_title').replace('%1$s',fmtB(n)))}
@@ -356,7 +404,7 @@ function viewSheet(){const chip=(id,v,lab,on)=>`<button class="chip${on?' on':''
    <div class="chips g4">${[[0,'Исходная'],[30,'30'],[24,'24'],[15,'15']].map(([v,l])=>chip('fps',v,l,PREV.fps===v)).join('')}</div>
    <div class="row wide"><label>${L_('proxy_files')}</label><button class="chip${PX.on?' on':''}" id="pxOn" style="margin-left:auto">${esc(L_(PX.on?'proxy_disable':'proxy_enable'))}</button></div>
    <p class="hint" style="margin:0 0 8px">${esc(L_('proxy_settings_info'))}</p>
-   ${pxCan()?'':`<p class="hint" style="color:#F2B8B5">Этот браузер не умеет создавать прокси (нет WebCodecs). Обновите браузер.</p>`}
+   ${pxCan()||pxCanRT()?'':`<p class="hint" style="color:#F2B8B5">Этот браузер не умеет создавать прокси (нет WebCodecs). Обновите браузер.</p>`}
    <div class="row wide"><label>${L_('proxy_resolution')}</label></div>
    <div class="chips g4">${[[0,L_('proxy_resolution_auto')],[480,'480p'],[720,'720p'],[1080,'1080p']].map(([v,l])=>chip('pxr',v,l,PX.res===v)).join('')}</div>
    <div class="pxcards" id="pxcards">${pxCards()}</div>
@@ -378,7 +426,7 @@ function viewSheet(){const chip=(id,v,lab,on)=>`<button class="chip${on?' on':''
     if(a==='px-cancel'){if(it.st==='queued'){PX.queue=PX.queue.filter(q=>q!==it);it.st='none'}else it.cancel=true}
     else if(a==='px-off'){it.st='off';pxApply()}
     else if(a==='px-on'){it.st=it.url?'ready':'none';pxApply()}
-    else if(a==='px-gen'){if(!pxCan())return toast('Этот браузер не умеет создавать прокси');it.st='queued';PX.queue.push(it);pxPump()}
+    else if(a==='px-gen'){if(!pxCan()&&!pxCanRT())return toast('Этот браузер не умеет создавать прокси');it.st='queued';PX.queue.push(it);pxPump()}
     pxRefresh()}}
 
 /* ================= Ресурсы из APK (иконки, шрифты, анимации, строки) ================= */
@@ -1068,7 +1116,8 @@ const tlX=t=>t*pps;
 function placeTrack(){tk.style.transform=`translateX(${tl.clientWidth/2-T*pps}px)`;const s=$('snap');if(snap.ind!=null&&drag){s.style.display='block';s.style.left=(tl.clientWidth/2+(snap.ind-T)*pps-1)+'px'}else s.style.display='none'}
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const kfMarks=(o,d)=>(o.kf||[]).map(k=>`<b class="kd" style="left:${k.t*pps}px"></b>`).join('');
-function renderTL(){const L=lay(),q=seq(),end=Math.max(total(),1);let h='';
+function markVSel(){cv.classList.toggle('vsel',sel?.type==='v')}
+function renderTL(){markVSel();const L=lay(),q=seq(),end=Math.max(total(),1);let h='';
   const step=[1/6,.25,.5,1,2,5,10,30].find(s=>s*pps>=10)||30,big=step<1?1:step*5;for(let t=0;t<=end+big;t+=step)h+=`<div class="rl${Math.abs(t/big-Math.round(t/big))<1e-6?' big':''}" style="left:${tlX(t)}px"></div>`;
   const fold=pps<30;for(const m of S.markers){if(fold&&(m.kind==="beat"||m.kind==="hit"))continue;h+=`<div class="mk ${m.kind||"manual"}" style="left:${tlX(m.t)}px;--c:${MCOL[m.color]||"#ff3b30"}"></div>`}
   const handles='<i class="h s" data-h="s"></i><i class="h e" data-h="e"></i>';
@@ -1267,6 +1316,13 @@ function newText(){return{id:nid('o'),kind:'text',text:'Текст',start:T,dur:
 
 /* ================= Шторки ================= */
 const sh=$('sheet');let sheetBefore=null;
+/* панель открыта → режим редактирования: превью над панелью, заголовок панели — в верхней строке, «⌄» сворачивает */
+new MutationObserver(()=>{const on=sh.classList.contains('on');document.body.classList.toggle('editing',on);
+  if(on){const h=sh.querySelector('h3');$('edTitle').textContent=h?[...h.childNodes].filter(n=>n.nodeType===3).map(n=>n.textContent).join('').trim():''}
+  requestAnimationFrame(fitCanvas)}).observe(sh,{attributes:true,attributeFilter:['class']});
+new ResizeObserver(()=>{document.documentElement.style.setProperty('--shH',sh.classList.contains('on')?sh.offsetHeight+'px':'0px');fitCanvas()}).observe(sh);
+new ResizeObserver(()=>fitCanvas()).observe($('cvw'));
+$('edClose').onclick=()=>{const b=sh.querySelector('h3 button');b?b.click():closeSheet()};
 function closeSheet(){sh.classList.remove('on');if(sheetBefore&&sheetBefore!==snapState()){undoS.push(sheetBefore);redoS.length=0}sheetBefore=null;changed()}
 function openSheet(html){const keep=sh.classList.contains('on')?sheetBefore:null;sheetBefore=keep||snapState();sh.innerHTML='<i class="grab"></i>'+html;sh.classList.add('on');const b=sh.querySelector('h3 button');if(b&&!b.onclick)b.onclick=closeSheet;sh.querySelector('.grab').onclick=()=>{const c=sh.querySelector('h3 button');c?c.click():closeSheet()}}
 function sheet(title,rows){const s=find(sel);if(!s)return;
@@ -1551,9 +1607,9 @@ async function genBeats(){const btn=$('bGo');btn.disabled=true;btn.textContent='
 let downloads=null,exporting=false,rec=null,chunks=[],outBlob=null,outExt='mp4',exportDst=null,forcedT=null,cancelExport=false;
 window.claude?.use?.('downloads').then(d=>downloads=d).catch(()=>{});
 const EXP={res:1080,fps:30,q:'medium'};const QBR={low:.5,medium:1,high:1.6};
-const canWC=()=>!!(window.VideoEncoder&&window.AudioEncoder&&window.VideoFrame&&window.AudioData);let aacOk=false;
-if(canWC())AudioEncoder.isConfigSupported({codec:'mp4a.40.2',numberOfChannels:2,sampleRate:48000,bitrate:160000}).then(r=>aacOk=!!r.supported).catch(()=>{});
-const modeName=()=>canWC()&&aacOk?'Точная сборка MP4':'Запись в реальном времени';
+const canWC=()=>!!(window.VideoEncoder&&window.VideoFrame);let aacOk=false;
+if(window.AudioEncoder)AudioEncoder.isConfigSupported({codec:'mp4a.40.2',numberOfChannels:2,sampleRate:48000,bitrate:160000}).then(r=>aacOk=!!r.supported).catch(()=>{});
+const modeName=()=>canWC()?'Точная сборка MP4':'Запись в реальном времени';
 function expSize(){const [w,h]=RATIOS[S.ratio],k=EXP.res/Math.min(w,h);return[Math.round(w*k/2)*2,Math.round(h*k/2)*2]}
 function bitrate(){const [w,h]=expSize();return Math.round(w*h*EXP.fps*.1*QBR[EXP.q])}
 $('exp').onclick=()=>{if(!S.clips.length&&!S.ov.length)return toast('Сначала добавьте видео');pause();exportSheet()};
@@ -1568,7 +1624,7 @@ function exportSheet(){const est=()=>{const mb=(bitrate()+128e3)*total()/8/10485
 function showOvl(title,text){$('oh').textContent=title;$('op').textContent=text;$('save').hidden=true;$('cl').textContent=L_('cancel');$('prog').firstChild.style.width='0';$('ovl').classList.add('on')}
 function doneOvl(blob,ext){outBlob=blob;outExt=ext;$('oh').textContent='Готово';$('op').textContent=`Ролик ${fmt(total())}, ${(blob.size/1048576).toFixed(1)} МБ.`;$('save').hidden=false;$('cl').textContent=L_('close');$('prog').firstChild.style.width='100%'}
 async function startExport(){ensureAudio();pxHold(true);sel=null;changed();cancelExport=false;exporting=true;
-  if(canWC()){try{await exportWC();return}catch(e){console.warn(e);if(cancelExport){exporting=false;return}toast('Пишу в реальном времени')}}
+  if(canWC()){try{await exportWC();return}catch(e){console.warn(e);if(cancelExport){exporting=false;return}toast('Точная сборка не удалась ('+String(e.message||e).slice(0,60)+'), пишу в реальном времени')}}
   exportRT()}
 /* --- покадровая сборка --- */
 function seekEl(el,t){return new Promise(r=>{if(Math.abs(el.currentTime-t)<.004&&el.readyState>=2)return r();const done=()=>{el.removeEventListener('seeked',done);clearTimeout(to);r()};const to=setTimeout(done,3000);el.addEventListener('seeked',done);el.currentTime=t})}
@@ -1585,16 +1641,38 @@ async function mixAudio(dur,sr){const oc=new OfflineAudioContext(2,Math.max(1,Ma
   for(const o of S.ov){if(o.kind!=='video'||o.curve||(o.preset&&o.preset!=='DIRECT'))continue;await place(media[o.src],o.start,ovDur(o),o.in,o.speed,o.vol,0,0)}
   for(const a of S.audios)await place(media[a.src],a.start,audDur(a),a.in,a.speed||1,a.vol,a.fadeIn,a.fadeOut);
   return oc.startRendering()}
+/** Кадр для кодировщика. Если браузер не берёт WebGL-холст напрямую — копируем его в 2D-холст. */
+let grabC=null;function grabFrame(src,ts,du){try{return new VideoFrame(src,{timestamp:ts,duration:du})}catch(e){
+  if(!grabC)grabC=document.createElement('canvas');if(grabC.width!==src.width||grabC.height!==src.height){grabC.width=src.width;grabC.height=src.height}
+  grabC.getContext('2d').drawImage(src,0,0);return new VideoFrame(grabC,{timestamp:ts,duration:du})}}
+/** Записать сведённый звук в AAC через MediaRecorder (реальное время) и достать AAC-пакеты (mp4box). */
+async function recordAAC(ab){const mt=['audio/mp4;codecs=mp4a.40.2','audio/mp4','audio/aac'].find(m=>window.MediaRecorder&&MediaRecorder.isTypeSupported?.(m));if(!mt||!actx)return null;
+  const src=actx.createBufferSource();src.buffer=ab;const dst=actx.createMediaStreamDestination();src.connect(dst);
+  const rec=new MediaRecorder(dst.stream,{mimeType:mt,audioBitsPerSecond:160000}),parts=[];rec.ondataavailable=e=>e.data.size&&parts.push(e.data);
+  const stopped=new Promise(r=>rec.onstop=r),started=new Promise(r=>rec.onstart=r);rec.start(250);await started;src.start(actx.currentTime+.3);await new Promise(r=>src.onended=r);await new Promise(r=>setTimeout(r,200));rec.stop();await stopped;
+  const buf0=await new Blob(parts).arrayBuffer();const buf=buf0.slice(0);buf.fileStart=0;const mp=MP4Box.createFile();let info=null;const samples=[];mp.onReady=i=>{info=i;const a=i.audioTracks?.[0];if(a){mp.setExtractionOptions(a.id,null,{nbSamples:50});mp.start()}};
+  mp.onSamples=(id,u,ss)=>{for(const s of ss)samples.push({data:s.data,ts:Math.round(s.cts*1e6/s.timescale),dur:Math.round(s.duration*1e6/s.timescale)})};
+  mp.appendBuffer(buf);const at=info?.audioTracks?.[0];if(!at)return null;const opus=/opus/i.test(at.codec),asc=opus?undefined:pxAsc(mp.getTrackById(at.id));if(!opus&&!asc)return null;
+  mp.flush();
+  // задержка старта записи: находим первый громкий сэмпл в записи и в исходном сведении, лишнее начало отрезаем пакетами
+  const loud=b=>{const d=b.getChannelData(0);for(let i=0;i<d.length;i++)if(Math.abs(d[i])>.02)return i/b.sampleRate;return -1};
+  let lead=0;try{const dec=await actx.decodeAudioData(buf0.slice(0));const a=loud(dec),m=loud(ab);if(a>=0&&m>=0)lead=Math.max(0,a-m)}catch(e){}
+  const t00=samples.length?samples[0].ts:0;const keep=samples.filter(s=>s.ts-t00+s.dur>lead*1e6+1);
+  const t0=keep.length?keep[0].ts:0;keep.forEach(s=>s.ts-=t0);samples.length=0;samples.push(...keep);
+  return{samples,codec:opus?'opus':at.codec,mux:opus?'opus':'aac',ch:at.audio.channel_count,sr:at.audio.sample_rate,asc}}
 async function exportWC(){const [W,H]=expSize(),fps=EXP.fps,dur=total(),N=Math.max(1,Math.round(dur*fps)),sr=48000;
   showOvl(L_('export'),'Собираю видео покадрово. Можно не держать экран, но страницу не закрывайте.');
   const codecs=['avc1.640034','avc1.4d0034','avc1.640028','avc1.42003e','avc1.42001f'];let vcfg=null;
   for(const c of codecs){const cfg={codec:c,width:W,height:H,bitrate:bitrate(),framerate:fps};try{if((await VideoEncoder.isConfigSupported(cfg)).supported){vcfg=cfg;break}}catch(e){}}
   if(!vcfg)throw new Error('нет кодека');
-  const acfg={codec:'mp4a.40.2',numberOfChannels:2,sampleRate:sr,bitrate:160000};const aOk=(await AudioEncoder.isConfigSupported(acfg).catch(()=>({}))).supported;
+  const acfg={codec:'mp4a.40.2',numberOfChannels:2,sampleRate:sr,bitrate:160000};const aOk=!!(window.AudioEncoder&&window.AudioData&&(await AudioEncoder.isConfigSupported(acfg).catch(()=>({}))).supported);
   const hasSound=S.audios.length||S.clips.some(c=>media[c.src]?.kind==='video')||S.ov.some(o=>o.kind==='video');
-  if(!aOk&&hasSound)throw new Error('нет AAC');  // этот браузер не кодирует AAC — пишем в реальном времени, со звуком
-  const muxer=new Mp4Muxer.Muxer({target:new Mp4Muxer.ArrayBufferTarget(),video:{codec:'avc',width:W,height:H,frameRate:fps},...(aOk?{audio:{codec:'aac',numberOfChannels:2,sampleRate:sr}}:{}),fastStart:'in-memory',firstTimestampBehavior:'offset'});
-  let err=null;const ve=new VideoEncoder({output:(c,m)=>muxer.addVideoChunk(c,m),error:e=>err=e});ve.configure(vcfg);
+  /* Браузер без AAC-кодировщика (Safari на части iPhone): видео всё равно собираем покадрово (ровно, без рывков),
+     а звук пишем MediaRecorder'ом в AAC параллельно и вклеиваем его пакеты в MP4 без перекодирования. */
+  let recA=null;if(!aOk&&hasSound){$('op').textContent='Свожу звук…';const ab0=await mixAudio(dur,sr);recA=recordAAC(ab0).catch(e=>{console.warn('rec aac',e);return null})}
+  const vq=[];let muxer=null;const mkMux=a=>new Mp4Muxer.Muxer({target:new Mp4Muxer.ArrayBufferTarget(),video:{codec:'avc',width:W,height:H,frameRate:fps},...(a?{audio:{codec:a.mux||'aac',numberOfChannels:a.ch,sampleRate:a.sr}}:{}),fastStart:'in-memory',firstTimestampBehavior:'offset'});
+  if(!recA)muxer=mkMux(aOk?{ch:2,sr}:null);
+  let err=null;const ve=new VideoEncoder({output:(c,m)=>muxer?muxer.addVideoChunk(c,m):vq.push([c,m]),error:e=>err=e});ve.configure(vcfg);
   // звук: сводим всё в OfflineAudioContext и кодируем в AAC
   if(aOk){$('op').textContent='Свожу звук…';const ab=await mixAudio(dur,sr);const ae=new AudioEncoder({output:(c,m)=>muxer.addAudioChunk(c,m),error:e=>err=e});ae.configure(acfg);
     const L=ab.getChannelData(0),R=ab.numberOfChannels>1?ab.getChannelData(1):L,step=sr;for(let i=0;i<ab.length;i+=step){const n=Math.min(step,ab.length-i),d=new Float32Array(n*2);d.set(L.subarray(i,i+n),0);d.set(R.subarray(i,i+n),n);
@@ -1603,10 +1681,14 @@ async function exportWC(){const [W,H]=expSize(),fps=EXP.fps,dur=total(),N=Math.m
   // видео: рисуем каждый кадр в нужном разрешении
   const keepW=cv.width,keepH=cv.height;cv.width=W;cv.height=H;fitCanvas();$('op').textContent='Собираю видео покадрово. Страницу не закрывайте.';
   try{for(let i=0;i<N;i++){if(cancelExport)throw new Error('cancel');if(err)throw err;const t=Math.min(dur-1e-3,i/fps);forcedT=t;await prepFrame(t);draw();
-      const fr=new VideoFrame(GL.on?glc:cv,{timestamp:Math.round(i*1e6/fps),duration:Math.round(1e6/fps)});ve.encode(fr,{keyFrame:i%(fps*2)===0});fr.close();
+      const fr=grabFrame(GL.on?glc:cv,Math.round(i*1e6/fps),Math.round(1e6/fps));ve.encode(fr,{keyFrame:i%(fps*2)===0});fr.close();
       while(ve.encodeQueueSize>6)await new Promise(r=>setTimeout(r,5));
       if(i%3===0){$('prog').firstChild.style.width=(i/N*100)+'%';await new Promise(r=>setTimeout(r,0))}}
-    await ve.flush();ve.close();muxer.finalize()}
+    await ve.flush();ve.close();
+    if(recA){$('op').textContent='Добавляю звук…';const a=await recA;muxer=mkMux(a);for(const [c,m] of vq)muxer.addVideoChunk(c,m);
+      if(a){let first=true;for(const s of a.samples){muxer.addAudioChunkRaw(s.data,'key',s.ts,s.dur,first?{decoderConfig:{codec:a.codec,numberOfChannels:a.ch,sampleRate:a.sr,...(a.asc?{description:a.asc}:{})}}:undefined);first=false}}
+      else toast('Звук не удалось записать в этом браузере')}
+    muxer.finalize()}
   finally{forcedT=null;cv.width=keepW;cv.height=keepH;fitCanvas();exporting=false}
   doneOvl(new Blob([muxer.target.buffer],{type:'video/mp4'}),'mp4')}
 /* --- запись в реальном времени (запасной способ) --- */
@@ -1641,8 +1723,8 @@ function newProject(){curProj={id:nid('p'),name:'Проект '+new Date().toLoc
 async function openProject(p){toast('Открываю…');for(const id in media)delete media[id];hid.innerHTML='';
   const files={};for(const b of new Set(p.media.map(m=>m.base))){files[b]=await tx('files','readonly',s=>s.get(p.id+'/'+b))}
   for(const mm of p.media.filter(m=>m.id===m.base)){const f=files[mm.base];if(!f)continue;const file=f instanceof File?f:new File([f],mm.name,{type:mm.type});
-    await new Promise(res=>{const url=URL.createObjectURL(file);if(mm.kind==='image'){const im=new Image();im.onload=()=>{media[mm.id]={kind:'image',el:im,url,dur:Infinity,thumb:url,name:mm.name,file};res()};im.onerror=res;im.src=url;return}
-      const el=makeEl(mm.kind==='audio'&&!file.type.startsWith('video')?'audio':'video',url),m={kind:mm.kind,el,url,dur:0,thumb:null,name:mm.name,file};el.onloadedmetadata=()=>{m.dur=el.duration;media[mm.id]=m;route(m);if(m.kind==='video')makeThumb(m);if(m.kind==='audio')peaks(m,file);res()};el.onerror=res;el.load()})}
+    await new Promise(res=>{const url=URL.createObjectURL(file);if(mm.kind==='image'){const im=new Image();im.onload=()=>{media[mm.id]={kind:'image',el:im,url,dur:Infinity,thumb:url,name:mm.name,file,w:im.naturalWidth,h:im.naturalHeight};res()};im.onerror=res;im.src=url;return}
+      const el=makeEl(mm.kind==='audio'&&!file.type.startsWith('video')?'audio':'video',url),m={kind:mm.kind,el,url,dur:0,thumb:null,name:mm.name,file};el.onloadedmetadata=()=>{m.dur=el.duration;m.w=el.videoWidth;m.h=el.videoHeight;media[mm.id]=m;route(m);if(m.kind==='video')makeThumb(m);if(m.kind==='audio')peaks(m,file);res()};el.onerror=res;el.load()})}
   for(const mm of p.media.filter(m=>m.id!==m.base)){const b=media[mm.base];if(!b)continue;const el=makeEl(b.kind==='audio'?'audio':'video',b.url);media[mm.id]={...b,el,gain:null,base:mm.base};route(media[mm.id])}
   curProj={...p,stored:[...new Set(p.media.map(m=>m.base))]};Object.assign(S,{clips:[],ov:[],audios:[],markers:[]},p.state||{});$('ratio').value=S.ratio;setRatio();undoS.length=redoS.length=0;sel=null;T=0;changed();closeProjects()}
 async function deleteProject(p){await tx('projects','readwrite',s=>s.delete(p.id));for(const m of p.media)await tx('files','readwrite',s=>s.delete(p.id+'/'+m.base));if(curProj?.id===p.id)curProj=null;showProjects()}
@@ -1670,7 +1752,9 @@ $('ratioBtn').onclick=()=>{if(playing)pause();ratioSheet()};
 $('eyeBtn').onclick=()=>viewSheet();
 $('prevClip').onclick=()=>{const b=[0,...seq().map(o=>o.end)].filter(x=>x<T-.05).pop();seekTo(b??0)};
 $('nextClip').onclick=()=>{const b=seq().map(o=>o.start).concat(seq().map(o=>o.end)).sort((a,b)=>a-b).find(x=>x>T+.05);if(b!=null)seekTo(b)};
-$('fs').onclick=()=>{const f=cv.requestFullscreen||cv.webkitRequestFullscreen;try{f&&f.call(cv)}catch(e){}};
+$('fs').onclick=()=>{const on=!document.body.classList.contains('fs');if(on&&sh.classList.contains('on'))closeSheet();document.body.classList.toggle('fs',on);$('fs').innerHTML=ic(on?'fullscreen_exit':'fullscreen');
+  const d=document.documentElement;try{if(on){(d.requestFullscreen||d.webkitRequestFullscreen)?.call(d)?.catch?.(()=>{})}else if(document.fullscreenElement){document.exitFullscreen?.()}}catch(e){}requestAnimationFrame(fitCanvas)};
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&document.body.classList.contains('fs')){document.body.classList.remove('fs');$('fs').innerHTML=ic('fullscreen');fitCanvas()}});
 addEventListener('keydown',e=>{if(e.target.tagName==='TEXTAREA'||e.target.tagName==='INPUT')return;if(e.code==='Space'){e.preventDefault();playing?pause():play()}
   if((e.ctrlKey||e.metaKey)&&e.key==='z'){e.preventDefault();(e.shiftKey?$('redo'):$('undo')).click()}
   if(e.key==='Delete'||e.key==='Backspace'){if(sel)ACT.del()}
