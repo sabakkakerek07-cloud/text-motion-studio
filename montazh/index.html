@@ -228,7 +228,7 @@ $('redo').onclick=()=>{if(!redoS.length)return;undoS.push(snapState());restore(r
 
 const RATIO_LIST=['orig','9:16','16:9','1:1','4:3','3:2','2:3','4:5','21:9','9:21'];
 /** Размер холста для соотношения: длинная сторона 1280. «Исходный» — по первому клипу. */
-function ratioDims(r=S.ratio){let a,b;if(r==='orig'){const m=media[S.clips[0]?.src];[a,b]=m?.w&&m?.h?[m.w,m.h]:[9,16]}else[a,b]=r.split(':').map(Number);const k=1280/Math.max(a,b);return[Math.round(a*k/2)*2,Math.round(b*k/2)*2]}
+function ratioDims(r=S.ratio){let a,b;if(r==='orig'){const m=media[S.clips[0]?.src];[a,b]=m?.w&&m?.h?[m.w,m.h]:[9,16]}else[a,b]=r.split(':').map(Number);const k=960/Math.max(a,b);return[Math.round(a*k/2)*2,Math.round(b*k/2)*2]}
 const RATIOS=new Proxy({},{get:(_,r)=>ratioDims(r)});
 function setRatio(){const [w,h]=ratioDims();if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}fitCanvas();const l=$('ratioLbl');if(l)l.textContent=S.ratio==='orig'?L_('aspect_ratio_original'):S.ratio;const i=$('ratioBtn')?.querySelector('i');if(i){const k=17/Math.max(w,h);i.style.width=Math.max(6,w*k)+'px';i.style.height=Math.max(6,h*k)+'px'}}
 $('ratio').onchange=e=>commit(()=>{S.ratio=e.target.value;setRatio()});
@@ -398,7 +398,7 @@ function drawMainTo(g,W,H,t,stab=true){const a=seq().find(o=>t>=o.start&&t<o.end
   g.save();g.globalAlpha=fade(t,a.start,a.end-a.start,c.fadeIn,c.fadeOut);g.translate(W/2,H/2);
   if(stab&&c.stab?.pts?.length){const s=stabAt(c,t-a.start);g.scale(s.z,s.z);g.translate(s.dx*W,s.dy*H)}
   g.scale(c.flipH?-1:1,c.flipV?-1:1);drawSrc(m,c.crop,-dw/2,-dh/2,dw,dh,g);g.restore();return a}
-function draw(){const t=curT(),W=cv.width,H=cv.height;if(S.clips.length&&S.ratio==='orig'){const [w,h]=ratioDims();if(w!==cv.width||h!==cv.height)setRatio()}ctx.fillStyle='#000';ctx.fillRect(0,0,W,H);if(previewChecker&&!exporting){ctx.fillStyle=checkerPat||(checkerPat=mkChecker());ctx.fillRect(0,0,W,H)}
+function draw(){const t=curT(),W=cv.width,H=cv.height;if(S.clips.length&&S.ratio==='orig'&&!exporting){const [w,h]=ratioDims();if(w!==cv.width||h!==cv.height)setRatio()}ctx.fillStyle='#000';ctx.fillRect(0,0,W,H);if(previewChecker&&!exporting){ctx.fillStyle=checkerPat||(checkerPat=mkChecker());ctx.fillRect(0,0,W,H)}
   drawMainTo(ctx,W,H,t);
   boxes=[];
   for(const o of [...S.ov].sort((p,q)=>q.row-p.row)){if(t<o.start||t>=o.start+ovDur(o))continue;if(o.kind==='text')drawText(o,t);else drawMedia(o,t)}
@@ -471,37 +471,46 @@ function clipPath(g,c,w,h){const [k,v]=c;g.beginPath();
   g.clip()}
 
 
-function drawText(x,t){const W=cv.width,H=cv.height,st=x.style,v=valAt(x,t),size=v.scale/100*W,fam=fontFamily(x.font);
-  const bold=st.formats.includes('bold'),it=st.formats.includes('italic');ensureFont(x.font,bold?700:400);
-  const font=`${it?'italic ':''}${bold?700:400} ${Math.round(size)}px "${fam}", system-ui, sans-serif`;
-  const an=animState(x,t);
-  const lines=x.text.split('\n'),lh=size*st.layout.line;
-  ctx.save();ctx.font=font;if('letterSpacing' in ctx)ctx.letterSpacing=(st.layout.letter*size/10)+'px';
-  const ws=lines.map(l=>ctx.measureText(l).width),w=Math.max(...ws,1),h=lh*lines.length,pad=size*.35;
-  const cx=v.x*W,cy=v.y*H;boxes.push({id:x.id,cx,cy,w:w+pad*2,h:h+pad*2,rot:v.rot});
-  if(an.a<=0){ctx.restore();return}
-  ctx.globalCompositeOperation=BLEND[x.blend]||'source-over';
+const sprites=new Map();
+// текст рисуется один раз в маленькую картинку (с фоном, тенью, обводкой), потом только двигается — иначе тормозит
+function textSprite(x,qs){const st=x.style,fam=fontFamily(x.font),bold=st.formats.includes('bold'),it=st.formats.includes('italic');
+  const font=`${it?'italic ':''}${bold?700:400} ${qs}px "${fam}", system-ui, sans-serif`;
+  const ok=document.fonts?.check?document.fonts.check(font):true;
+  const key=[x.text,font,ok,JSON.stringify(st)].join('|');let sp=sprites.get(key);if(sp)return sp;
+  const lines=x.text.split('\n'),lh=qs*st.layout.line,m=document.createElement('canvas').getContext('2d');m.font=font;if('letterSpacing' in m)m.letterSpacing=(st.layout.letter*qs/10)+'px';
+  const ws=lines.map(l=>m.measureText(l).width),w=Math.max(...ws,1),h=lh*lines.length,pad=qs*.35;
+  const ext=pad+(st.shadow.on?st.shadow.radius/100*qs+Math.max(Math.abs(st.shadow.dx),Math.abs(st.shadow.dy))/100*qs:0)+st.stroke.width/100*qs+qs*.2;
+  const cw=Math.ceil(w+ext*2),ch=Math.ceil(h+ext*2),c=document.createElement('canvas');c.width=cw;c.height=ch;const g=c.getContext('2d');
+  g.font=font;if('letterSpacing' in g)g.letterSpacing=(st.layout.letter*qs/10)+'px';g.translate(cw/2,ch/2);
+  const ax=st.layout.align==='left'?-w/2:st.layout.align==='right'?w/2:0;g.textAlign=st.layout.align;g.textBaseline='middle';
+  if(st.bg.shape!=='none'){g.fillStyle=hex(st.bg.color,st.bg.alpha);const r=st.bg.radius/100*qs;const box=(bx,by,bw,bh)=>{g.beginPath();g.roundRect?g.roundRect(bx,by,bw,bh,r):g.rect(bx,by,bw,bh);g.fill()};
+    if(st.bg.shape==='box')box(-w/2-pad,-h/2-pad*.6,w+pad*2,h+pad*1.2);
+    else lines.forEach((l,i)=>{const lw=ws[i],y=-h/2+i*lh,lx=st.layout.align==='left'?-w/2:st.layout.align==='right'?w/2-lw:-lw/2;box(lx-pad*.6,y,lw+pad*1.2,lh+1)})}
+  if(st.shadow.on){g.shadowColor=hex(st.shadow.color,.85);g.shadowBlur=st.shadow.radius/100*qs;g.shadowOffsetX=st.shadow.dx/100*qs;g.shadowOffsetY=st.shadow.dy/100*qs}
+  lines.forEach((l,i)=>{const y=-h/2+lh/2+i*lh;
+    if(st.stroke.width>0){g.lineJoin='round';g.lineWidth=st.stroke.width/100*qs;g.strokeStyle=st.stroke.color;g.strokeText(l,ax,y);g.shadowColor='transparent'}
+    g.fillStyle=st.color;g.fillText(l,ax,y);
+    if(st.formats.includes('underline')||st.formats.includes('strike')){const lw=ws[i],lx=ax-(st.layout.align==='center'?lw/2:st.layout.align==='right'?lw:0);g.fillRect(lx,st.formats.includes('underline')?y+qs*.45:y,lw,Math.max(2,qs*.06))}});
+  sp={c,cw,ch,w,h,pad};if(sprites.size>40)sprites.clear();sprites.set(key,sp);return sp}
+function drawText(x,t){const W=cv.width,H=cv.height,st=x.style,v=valAt(x,t),size=v.scale/100*W,bold=st.formats.includes('bold');ensureFont(x.font,bold?700:400);
+  const qs=Math.max(8,Math.round(size/4)*4),f=size/qs,sp=textSprite(x,qs),w=sp.w*f,h=sp.h*f,pad=sp.pad*f;
+  const an=animState(x,t),cx=v.x*W,cy=v.y*H;boxes.push({id:x.id,cx,cy,w:w+pad*2,h:h+pad*2,rot:v.rot});
+  if(an.a<=0)return;
+  ctx.save();ctx.globalCompositeOperation=BLEND[x.blend]||'source-over';
   ctx.translate(cx+an.dx*size*3,cy+an.dy*size*3);ctx.rotate(v.rot*Math.PI/180);
   if(an.ox)ctx.translate(an.ox*w,0);ctx.rotate(an.r*Math.PI/180);if(an.ox)ctx.translate(-an.ox*w,0);
   ctx.scale(an.s*an.sx*(x.flipH?-1:1),an.s*an.sy*(x.flipV?-1:1));ctx.globalAlpha=Math.max(0,Math.min(1,an.a*st.alpha*v.opacity));
-  if(an.blur>0.3&&'filter' in ctx)ctx.filter=`blur(${an.blur*size/60}px)`;
+  if(an.blur>0.3&&'filter' in ctx&&!playing)ctx.filter=`blur(${an.blur*size/60}px)`;
   if(an.clip)clipPath(ctx,an.clip,w+pad*2,h+pad*2);
-  const ax=st.layout.align==='left'?-w/2:st.layout.align==='right'?w/2:0;ctx.textAlign=st.layout.align;ctx.textBaseline='middle';
-  if(st.bg.shape!=='none'){ctx.fillStyle=hex(st.bg.color,st.bg.alpha);const r=st.bg.radius/100*size;const box=(bx,by,bw,bh)=>{ctx.beginPath();ctx.roundRect?ctx.roundRect(bx,by,bw,bh,r):ctx.rect(bx,by,bw,bh);ctx.fill()};
-    if(st.bg.shape==='box')box(-w/2-pad,-h/2-pad*.6,w+pad*2,h+pad*1.2);
-    else lines.forEach((l,i)=>{const lw=ws[i],y=-h/2+i*lh,lx=st.layout.align==='left'?-w/2:st.layout.align==='right'?w/2-lw:-lw/2;box(lx-pad*.6,y,lw+pad*1.2,lh+1)})}
-  if(st.shadow.on){ctx.shadowColor=hex(st.shadow.color,.85);ctx.shadowBlur=st.shadow.radius/100*size;ctx.shadowOffsetX=st.shadow.dx/100*size;ctx.shadowOffsetY=st.shadow.dy/100*size}
-  lines.forEach((l,i)=>{const y=-h/2+lh/2+i*lh;
-    if(st.stroke.width>0){ctx.lineJoin='round';ctx.lineWidth=st.stroke.width/100*size;ctx.strokeStyle=st.stroke.color;ctx.strokeText(l,ax,y);ctx.shadowColor='transparent'}
-    ctx.fillStyle=st.color;ctx.fillText(l,ax,y);
-    if(st.formats.includes('underline')||st.formats.includes('strike')){const lw=ws[i],lx=ax-(st.layout.align==='center'?lw/2:st.layout.align==='right'?lw:0);ctx.fillRect(lx,st.formats.includes('underline')?y+size*.45:y,lw,Math.max(2,size*.06))}});
+  ctx.scale(f,f);ctx.drawImage(sp.c,-sp.cw/2,-sp.ch/2);
   ctx.restore()}
 
 /* ================= Главный цикл ================= */
+let lastDraw=0,lastTc='';
 function loop(){if(playing){const t=curT(),end=total();if(t>=end){T=end;if(exporting)finishExport();pause()}else{T=t;sync()}placeTrack();updTime()}
-  draw();requestAnimationFrame(loop)}
+  const now=performance.now();if(playing||exporting||drag||now-lastDraw>=33){lastDraw=now;draw()}requestAnimationFrame(loop)}
 const tc=t=>{t=Math.max(0,t);const m=Math.floor(t/60),s=Math.floor(t%60),f=Math.floor((t%1)*60);return`${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}<small>${String(f).padStart(2,'0')}</small>`};
-function updTime(){$('tcA').innerHTML=tc(T);$('tcB').innerHTML=tc(total());$('tm').textContent=fmt(T)+' / '+fmt(total())}
+function updTime(){const a=tc(T),b=tc(total()),k=a+'|'+b;if(k===lastTc)return;lastTc=k;$('tcA').innerHTML=a;$('tcB').innerHTML=b;$('tm').textContent=fmt(T)+' / '+fmt(total())}
 
 /* ================= Таймлайн: Наложение · Последовательность · Аудио ================= */
 const RULER=22,OROW=40,MAIN=52,AROW=32,GAP=6;
