@@ -48,7 +48,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 <style>
 #stage{flex:1;position:relative;display:flex;flex-direction:column;align-items:center;min-height:0;padding:4px 14px 0}
 #cvw{flex:1;display:flex;align-items:center;justify-content:center;width:100%;min-height:0}
-#cv{max-width:100%;max-height:100%;background:#000;border-radius:14px;touch-action:none}
+#stack{position:relative;line-height:0;max-width:100%;max-height:100%}#glc{position:absolute;left:0;top:0;width:100%;height:100%;border-radius:14px;pointer-events:none;background:#000}#cv{position:relative;z-index:1;max-width:100%;max-height:100%;background:transparent;border-radius:14px;touch-action:none}
 #ctrl{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;width:100%;height:52px;flex:none}
 #ctrl .l,#ctrl .r{display:flex;gap:2px}#ctrl .r{justify-content:flex-end}#ctrl .m{display:flex;gap:10px;align-items:center}
 #play .ai{width:30px;height:30px}
@@ -59,7 +59,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 #tm{display:none}
 </style>
 <section id="stage">
-  <div id="cvw"><canvas id="cv" width="720" height="1280"></canvas></div>
+  <div id="cvw"><div id="stack"><canvas id="glc"></canvas><canvas id="cv" width="720" height="1280"></canvas></div></div>
   <div id="ctrl">
     <div class="l"><button class="ib" id="fs" title="Во весь экран" data-ic="fullscreen"></button><button class="ib" id="eyeBtn" title="Фон предпросмотра" data-ic="preview_background"></button></div>
     <div class="m"><button class="ib" id="prevClip" title="Предыдущий клип" data-ic="skip_previous"></button><button class="ib" id="play" title="Воспроизвести" data-ic="play"></button><button class="ib" id="nextClip" title="Следующий клип" data-ic="skip_next"></button></div>
@@ -398,16 +398,18 @@ function drawMainTo(g,W,H,t,stab=true){const a=seq().find(o=>t>=o.start&&t<o.end
   g.save();g.globalAlpha=fade(t,a.start,a.end-a.start,c.fadeIn,c.fadeOut);g.translate(W/2,H/2);
   if(stab&&c.stab?.pts?.length){const s=stabAt(c,t-a.start);g.scale(s.z,s.z);g.translate(s.dx*W,s.dy*H)}
   g.scale(c.flipH?-1:1,c.flipV?-1:1);drawSrc(m,c.crop,-dw/2,-dh/2,dw,dh,g);g.restore();return a}
-function draw(){const t=curT(),W=cv.width,H=cv.height;if(S.clips.length&&S.ratio==='orig'&&!exporting){const [w,h]=ratioDims();if(w!==cv.width||h!==cv.height)setRatio()}ctx.fillStyle='#000';ctx.fillRect(0,0,W,H);if(previewChecker&&!exporting){ctx.fillStyle=checkerPat||(checkerPat=mkChecker());ctx.fillRect(0,0,W,H)}
-  drawMainTo(ctx,W,H,t);
-  boxes=[];
-  for(const o of [...S.ov].sort((p,q)=>q.row-p.row)){if(t<o.start||t>=o.start+ovDur(o))continue;if(o.kind==='text')drawText(o,t);else drawMedia(o,t)}
+function draw(){const t=curT(),W=cv.width,H=cv.height;if(S.clips.length&&S.ratio==='orig'&&!exporting){const [w,h]=ratioDims();if(w!==cv.width||h!==cv.height)setRatio()}
+  if(GL.on){GL.begin(cv.width,cv.height);drawMainGL(t);boxes=[];for(const o of [...S.ov].sort((p,q)=>q.row-p.row)){if(t<o.start||t>=o.start+ovDur(o))continue;if(o.kind==='text')drawText(o,t);else drawMedia(o,t)}GL.end();ctx.clearRect(0,0,cv.width,cv.height)}
+  else{ctx.fillStyle='#000';ctx.fillRect(0,0,W,H);if(previewChecker&&!exporting){ctx.fillStyle=checkerPat||(checkerPat=mkChecker());ctx.fillRect(0,0,W,H)}
+    drawMainTo(ctx,W,H,t);boxes=[];
+    for(const o of [...S.ov].sort((p,q)=>q.row-p.row)){if(t<o.start||t>=o.start+ovDur(o))continue;if(o.kind==='text')drawText(o,t);else drawMedia(o,t)}}
   if(sel?.type==='o'&&!playing&&!exporting&&!trackUI){const o=find(sel),b=boxes.find(b=>b.id===sel.id);if(o?.track?.pts?.length)drawPath(o);if(b)drawGizmo(b,o)}
   if(trackUI)drawTrackBox()}
 function drawMedia(o,t){const m=media[o.src];let [sw,sh]=srcSize(m,o.crop);if(!sw&&m?.w){const cr=o.crop;sw=m.w*(cr?1-cr.l-cr.r:1);sh=m.h*(cr?1-cr.t-cr.b:1)}if(!sw)return;const W=cv.width,H=cv.height,v=valAt(o,t);
   const w=v.scale*W,h=w*sh/sw,cx=v.x*W,cy=v.y*H;
   // рамку запоминаем даже пока кадр грузится — чтобы слой можно было взять пальцем
   if(!ready(m)||!m.el.videoWidth&&m.kind!=='image'){boxes.push({id:o.id,cx,cy,w,h,rot:v.rot});return}
+  if(GL.on){let M=mRot(mTr([1,0,0,1,0,0],cx,cy),v.rot*Math.PI/180);M=mScale(M,o.flipH?-1:1,o.flipV?-1:1);GL.layer({tex:GL.mediaTex(m),M,x:-w/2,y:-h/2,w,h,uv:cropUV(o.crop),a:Math.max(0,Math.min(1,v.opacity)),mode:BMODE[o.blend]||0});boxes.push({id:o.id,cx,cy,w,h,rot:v.rot});return}
   ctx.save();ctx.globalCompositeOperation=BLEND[o.blend]||'source-over';ctx.globalAlpha=Math.max(0,Math.min(1,v.opacity));
   ctx.translate(cx,cy);ctx.rotate(v.rot*Math.PI/180);ctx.scale(o.flipH?-1:1,o.flipV?-1:1);drawSrc(m,o.crop,-w/2,-h/2,w,h);ctx.restore();
   boxes.push({id:o.id,cx,cy,w,h,rot:v.rot})}
@@ -470,6 +472,60 @@ function clipPath(g,c,w,h){const [k,v]=c;g.beginPath();
   else if(k==='strips'){const n=8,sh=h/n;for(let i=0;i<n;i++){const q=Math.min(1,Math.max(0,(v*1.6-i/n*.6)));g.rect(-w/2,-h/2+i*sh,w*q,sh)}}
   g.clip()}
 
+/* ===== GPU-композитор. Смешивание слоёв — шейдер из APK (blend/fragment_simple.glsl, uMode 1–11); остальное моё ===== */
+const glc=$('glc');
+const BLEND_FS="precision highp float;\n\nuniform sampler2D uSrc;\nuniform sampler2D uDst;\nuniform float uOpacity;\n// 1 on the scene composite, whose canvas background is added after composition.\nuniform float uBlackBackdrop;\nuniform int uMode;\n\nvarying vec2 vSrcTexCoord;\nvarying vec2 vDstTexCoord;\n\n\n#ifdef SOURCE_FEATHER\nuniform mat4 uSourceFromDst;\nuniform vec2 uSourceSize;\nuniform float uSourceFeather;\n\nfloat sourceCoverage(vec2 uv) {\n    vec4 local = uSourceFromDst * vec4(uv * 2.0 - 1.0, 0.0, 1.0);\n    if (abs(local.w) < 0.00001 || min(uSourceSize.x, uSourceSize.y) <= 0.0) return 0.0;\n    vec2 p = local.xy / local.w * 0.5 + 0.5;\n    vec2 inset = min(p, 1.0 - p) * uSourceSize;\n    float width = uSourceFeather * min(uSourceSize.x, uSourceSize.y);\n    return smoothstep(0.0, max(width, 0.00001), min(inset.x, inset.y));\n}\n#endif\n\nconst float EPS = 1e-5;\n\nvec3 toStraight(vec3 c, float a) { return c / max(a, EPS); }\nvec3 toPremul(vec3 c, float a) { return c * a; }\n\nfloat inside(vec2 uv) {\n    vec2 inXY = step(vec2(0.0), uv) * step(uv, vec2(1.0));\n    return inXY.x * inXY.y;\n}\n\nvec3 blendDarken(vec3 s, vec3 d) { return min(s, d); }\nvec3 blendLighten(vec3 s, vec3 d) { return max(s, d); }\nvec3 blendMultiply(vec3 s, vec3 d) { return s * d; }\nvec3 blendScreen(vec3 s, vec3 d) { return 1.0 - (1.0 - s) * (1.0 - d); }\nvec3 blendLinearBurn(vec3 s, vec3 d) { return max(s + d - 1.0, 0.0); }\nvec3 blendLinearDodge(vec3 s, vec3 d) { return max(s + d, 0.0); }\nvec3 blendOverlay(vec3 s, vec3 d) {\n    vec3 m = 2.0 * s * d;\n    vec3 sc = 1.0 - 2.0 * (1.0 - s) * (1.0 - d);\n    return mix(m, sc, step(0.5, d));\n}\nvec3 blendSoftLight(vec3 s, vec3 d) {\n    vec3 res = mix(d - (1.0 - 2.0 * s) * d * (1.0 - d),\n                   d + (2.0 * s - 1.0) * (sqrt(d) - d),\n                   step(0.5, s));\n    return clamp(res, 0.0, 1.0);\n}\nvec3 blendHardLight(vec3 s, vec3 d) {\n    vec3 m = 2.0 * s * d;\n    vec3 sc = 1.0 - 2.0 * (1.0 - s) * (1.0 - d);\n    return mix(m, sc, step(0.5, s));\n}\nvec3 blendDifference(vec3 s, vec3 d) { return abs(d - s); }\nvec3 blendExclusion(vec3 s, vec3 d) { return s + d - 2.0 * s * d; }\n\nvoid main() {\n    vec4 dstP = texture2D(uDst, vDstTexCoord);\n    vec4 srcP = texture2D(uSrc, vSrcTexCoord) * inside(vSrcTexCoord);\n\n#ifdef SOURCE_FEATHER\n    srcP *= sourceCoverage(vDstTexCoord);\n#endif\n\n    // A transparent scene backdrop is the black canvas; other surfaces keep straight color.\n    vec3 d = mix(toStraight(dstP.rgb, dstP.a), dstP.rgb, uBlackBackdrop);\n    vec3 s = toStraight(srcP.rgb, max(srcP.a, EPS));\n\n    vec3 b = s;\n    if      (uMode == 1)  b = blendDarken(s, d);\n    else if (uMode == 2)  b = blendMultiply(s, d);\n    else if (uMode == 3)  b = blendLinearBurn(s, d);\n    else if (uMode == 4)  b = blendLighten(s, d);\n    else if (uMode == 5)  b = blendScreen(s, d);\n    else if (uMode == 6)  b = blendLinearDodge(s, d);\n    else if (uMode == 7)  b = blendOverlay(s, d);\n    else if (uMode == 8)  b = blendSoftLight(s, d);\n    else if (uMode == 9)  b = blendHardLight(s, d);\n    else if (uMode == 10) b = blendDifference(s, d);\n    else if (uMode == 11) b = blendExclusion(s, d);\n\n    float aS = clamp(srcP.a * uOpacity, 0.0, 1.0);\n    float aD = dstP.a;\n    float Aout = aS + aD * (1.0 - aS);\n    vec3 num = (1.0 - aS) * mix(aD, 1.0, uBlackBackdrop) * d + aS * b;\n\n    gl_FragColor = vec4(Aout > EPS ? num : vec3(0.0), Aout);\n}\n";
+const BMODE={DARKEN:1,MULTIPLY:2,LINEAR_BURN:3,LIGHTEN:4,SCREEN:5,LINEAR_DODGE:6,OVERLAY:7,SOFT_LIGHT:8,HARD_LIGHT:9,DIFFERENCE:10,EXCLUSION:11};
+const mTr=(M,x,y)=>[M[0],M[1],M[2],M[3],M[0]*x+M[2]*y+M[4],M[1]*x+M[3]*y+M[5]];
+const mRot=(M,a)=>{const c=Math.cos(a),s=Math.sin(a);return[M[0]*c+M[2]*s,M[1]*c+M[3]*s,-M[0]*s+M[2]*c,-M[1]*s+M[3]*c,M[4],M[5]]};
+const mScale=(M,x,y)=>[M[0]*x,M[1]*x,M[2]*y,M[3]*y,M[4],M[5]];
+const cropUV=cr=>cr?[cr.l,cr.t,1-cr.r,1-cr.b]:[0,0,1,1];
+const GL=(()=>{
+  let gl=null;try{gl=glc.getContext('webgl',{alpha:false,antialias:false,depth:false,stencil:false,premultipliedAlpha:true,powerPreference:'high-performance'})}catch(e){}
+  const off=()=>{glc.style.display='none';cv.style.background='#000';return{on:false}};
+  if(!gl)return off();
+  try{
+  const mk=(ty,src)=>{const s=gl.createShader(ty);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s));return s};
+  const prog=(vs,fs)=>{const p=gl.createProgram();gl.attachShader(p,mk(gl.VERTEX_SHADER,vs));gl.attachShader(p,mk(gl.FRAGMENT_SHADER,fs));gl.bindAttribLocation(p,0,'aPos');gl.bindAttribLocation(p,1,'aUv');gl.linkProgram(p);
+    if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p));const u={},n=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);for(let i=0;i<n;i++){const nm=gl.getActiveUniform(p,i).name;u[nm]=gl.getUniformLocation(p,nm)}return{p,u}};
+  const layerP=prog('attribute vec2 aPos;attribute vec2 aUv;uniform vec2 uRes;varying vec2 vUv;void main(){gl_Position=vec4(aPos.x/uRes.x*2.0-1.0,1.0-aPos.y/uRes.y*2.0,0.0,1.0);vUv=aUv;}',
+    'precision mediump float;uniform sampler2D uTex;uniform float uA;varying vec2 vUv;void main(){gl_FragColor=texture2D(uTex,vUv)*uA;}');
+  const FSV='attribute vec2 aPos;attribute vec2 aUv;varying vec2 vSrcTexCoord;varying vec2 vDstTexCoord;varying vec2 vUv;void main(){gl_Position=vec4(aPos,0.0,1.0);vec2 t=aPos*0.5+0.5;vSrcTexCoord=t;vDstTexCoord=t;vUv=t;}';
+  const copyP=prog(FSV,'precision mediump float;uniform sampler2D uTex;varying vec2 vUv;void main(){gl_FragColor=texture2D(uTex,vUv);}');
+  const blendP=prog(FSV,BLEND_FS);
+  const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.enableVertexAttribArray(0);gl.enableVertexAttribArray(1);gl.vertexAttribPointer(0,2,gl.FLOAT,false,16,0);gl.vertexAttribPointer(1,2,gl.FLOAT,false,16,8);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);gl.disable(gl.DEPTH_TEST);
+  const newTex=()=>{const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);return t};
+  const up=(t,src)=>{gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,src)};
+  let W=0,H=0,T=[],F=[],cur=0;  // T,F: 0,1 — сцена (пинг-понг), 2 — слой
+  const target=()=>{const t=newTex();gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,W,H,0,gl.RGBA,gl.UNSIGNED_BYTE,null);const f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);return[t,f]};
+  const resize=(w,h)=>{if(w===W&&h===H)return;W=w;H=h;glc.width=w;glc.height=h;T.forEach(t=>gl.deleteTexture(t));F.forEach(f=>gl.deleteFramebuffer(f));T=[];F=[];for(let i=0;i<3;i++){const [t,f]=target();T.push(t);F.push(f)}};
+  const bindTex=(t,unit=0)=>{gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,t)};
+  const fs=()=>{gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,0,0,1,-1,0,0,-1,1,0,0,1,1,0,0]),gl.STREAM_DRAW);gl.drawArrays(gl.TRIANGLE_STRIP,0,4)};
+  const scr=document.createElement('canvas'),sg=scr.getContext('2d');let scrT=null;
+  glc.addEventListener('webglcontextlost',e=>{e.preventDefault();api.on=false;glc.style.display='none';cv.style.background='#000'});
+  const api={on:true,
+    begin(w,h){resize(w,h);cur=0;gl.bindFramebuffer(gl.FRAMEBUFFER,F[0]);gl.viewport(0,0,W,H);gl.disable(gl.BLEND);gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT)},
+    mediaTex(m){if(!m._gt)m._gt=newTex();const el=m.el;
+      if(m.kind==='image'){if(!m._gu){up(m._gt,el);m._gu=1}}else{const sig=el.currentTime+'|'+el.readyState+'|'+el.videoWidth;if(sig!==m._gs){try{up(m._gt,el);m._gs=sig}catch(e){}}}return m._gt},
+    canvasTex(c){const t=newTex();up(t,c);return t},
+    scratch(w,h){if(scr.width!==w||scr.height!==h){scr.width=w;scr.height=h}else sg.clearRect(0,0,w,h);return sg},
+    scratchTex(){if(!scrT)scrT=newTex();up(scrT,scr);return scrT},
+    del(t){gl.deleteTexture(t)},
+    layer(o){const [x,y,w,h]=[o.x,o.y,o.w,o.h],M=o.M,[u0,v0,u1,v1]=o.uv;const P=(px,py)=>[M[0]*px+M[2]*py+M[4],M[1]*px+M[3]*py+M[5]];
+      const a=P(x,y),b=P(x+w,y),c=P(x,y+h),d=P(x+w,y+h);const data=new Float32Array([a[0],a[1],u0,v0,b[0],b[1],u1,v0,c[0],c[1],u0,v1,d[0],d[1],u1,v1]);
+      const mode=o.mode||0;gl.useProgram(layerP.p);gl.uniform2f(layerP.u.uRes,W,H);gl.uniform1i(layerP.u.uTex,0);bindTex(o.tex);
+      if(!mode){gl.bindFramebuffer(gl.FRAMEBUFFER,F[cur]);gl.viewport(0,0,W,H);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.uniform1f(layerP.u.uA,o.a);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STREAM_DRAW);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);return}
+      // режим смешивания: слой → отдельная текстура → шейдер APK смешивает её со сценой
+      gl.bindFramebuffer(gl.FRAMEBUFFER,F[2]);gl.viewport(0,0,W,H);gl.disable(gl.BLEND);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.uniform1f(layerP.u.uA,1);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STREAM_DRAW);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+      gl.disable(gl.BLEND);const nx=1-cur;gl.bindFramebuffer(gl.FRAMEBUFFER,F[nx]);gl.useProgram(blendP.p);bindTex(T[2],0);bindTex(T[cur],1);gl.uniform1i(blendP.u.uSrc,0);gl.uniform1i(blendP.u.uDst,1);gl.uniform1f(blendP.u.uOpacity,o.a);gl.uniform1f(blendP.u.uBlackBackdrop,0);gl.uniform1i(blendP.u.uMode,mode);fs();cur=nx;bindTex(null,1);gl.activeTexture(gl.TEXTURE0)},
+    end(){gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,W,H);gl.disable(gl.BLEND);gl.useProgram(copyP.p);bindTex(T[cur]);gl.uniform1i(copyP.u.uTex,0);fs()}};
+  return api}catch(e){console.warn('WebGL off:',e);return off()}})();
+function drawMainGL(t){const a=seq().find(o=>t>=o.start&&t<o.end);if(!a)return;const c=a.c,m=media[c.src],[sw,sh]=srcSize(m,c.crop),W=cv.width,H=cv.height;if(!sw||!sh||!ready(m))return;
+  const k=c.fit==='cover'?Math.max(W/sw,H/sh):Math.min(W/sw,H/sh),dw=sw*k,dh=sh*k;let M=[1,0,0,1,W/2,H/2];
+  if(c.stab?.pts?.length){const s=stabAt(c,t-a.start);M=mScale(M,s.z,s.z);M=mTr(M,s.dx*W,s.dy*H)}
+  M=mScale(M,c.flipH?-1:1,c.flipV?-1:1);GL.layer({tex:GL.mediaTex(m),M,x:-dw/2,y:-dh/2,w:dw,h:dh,uv:cropUV(c.crop),a:fade(t,a.start,a.end-a.start,c.fadeIn,c.fadeOut),mode:0})}
+
 
 const sprites=new Map();
 // текст рисуется один раз в маленькую картинку (с фоном, тенью, обводкой), потом только двигается — иначе тормозит
@@ -491,11 +547,16 @@ function textSprite(x,qs){const st=x.style,fam=fontFamily(x.font),bold=st.format
     if(st.stroke.width>0){g.lineJoin='round';g.lineWidth=st.stroke.width/100*qs;g.strokeStyle=st.stroke.color;g.strokeText(l,ax,y);g.shadowColor='transparent'}
     g.fillStyle=st.color;g.fillText(l,ax,y);
     if(st.formats.includes('underline')||st.formats.includes('strike')){const lw=ws[i],lx=ax-(st.layout.align==='center'?lw/2:st.layout.align==='right'?lw:0);g.fillRect(lx,st.formats.includes('underline')?y+qs*.45:y,lw,Math.max(2,qs*.06))}});
-  sp={c,cw,ch,w,h,pad};if(sprites.size>40)sprites.clear();sprites.set(key,sp);return sp}
+  sp={c,cw,ch,w,h,pad};if(sprites.size>40){sprites.forEach(s=>s.gt&&GL.del(s.gt));sprites.clear()}sprites.set(key,sp);return sp}
 function drawText(x,t){const W=cv.width,H=cv.height,st=x.style,v=valAt(x,t),size=v.scale/100*W,bold=st.formats.includes('bold');ensureFont(x.font,bold?700:400);
   const qs=Math.max(8,Math.round(size/4)*4),f=size/qs,sp=textSprite(x,qs),w=sp.w*f,h=sp.h*f,pad=sp.pad*f;
   const an=animState(x,t),cx=v.x*W,cy=v.y*H;boxes.push({id:x.id,cx,cy,w:w+pad*2,h:h+pad*2,rot:v.rot});
   if(an.a<=0)return;
+  if(GL.on){let tex=sp.gt||(sp.gt=GL.canvasTex(sp.c));
+    if(an.clip||(an.blur>0.3&&!playing)){const g=GL.scratch(sp.cw,sp.ch);g.save();g.translate(sp.cw/2,sp.ch/2);if(an.blur>0.3&&!playing&&'filter' in g)g.filter=`blur(${an.blur*qs/60}px)`;if(an.clip)clipPath(g,an.clip,sp.w+sp.pad*2,sp.h+sp.pad*2);g.drawImage(sp.c,-sp.cw/2,-sp.ch/2);g.restore();tex=GL.scratchTex()}
+    let M=mRot(mTr([1,0,0,1,0,0],cx+an.dx*size*3,cy+an.dy*size*3),v.rot*Math.PI/180);if(an.ox)M=mTr(M,an.ox*w,0);M=mRot(M,an.r*Math.PI/180);if(an.ox)M=mTr(M,-an.ox*w,0);
+    M=mScale(M,an.s*an.sx*(x.flipH?-1:1)*f,an.s*an.sy*(x.flipV?-1:1)*f);
+    GL.layer({tex,M,x:-sp.cw/2,y:-sp.ch/2,w:sp.cw,h:sp.ch,uv:[0,0,1,1],a:Math.max(0,Math.min(1,an.a*st.alpha*v.opacity)),mode:BMODE[x.blend]||0});return}
   ctx.save();ctx.globalCompositeOperation=BLEND[x.blend]||'source-over';
   ctx.translate(cx+an.dx*size*3,cy+an.dy*size*3);ctx.rotate(v.rot*Math.PI/180);
   if(an.ox)ctx.translate(an.ox*w,0);ctx.rotate(an.r*Math.PI/180);if(an.ox)ctx.translate(-an.ox*w,0);
@@ -1000,7 +1061,7 @@ async function exportWC(){const [W,H]=expSize(),fps=EXP.fps,dur=total(),N=Math.m
   // видео: рисуем каждый кадр в нужном разрешении
   const keepW=cv.width,keepH=cv.height;cv.width=W;cv.height=H;fitCanvas();$('op').textContent='Собираю видео покадрово. Страницу не закрывайте.';
   try{for(let i=0;i<N;i++){if(cancelExport)throw new Error('cancel');if(err)throw err;const t=Math.min(dur-1e-3,i/fps);forcedT=t;await prepFrame(t);draw();
-      const fr=new VideoFrame(cv,{timestamp:Math.round(i*1e6/fps),duration:Math.round(1e6/fps)});ve.encode(fr,{keyFrame:i%(fps*2)===0});fr.close();
+      const fr=new VideoFrame(GL.on?glc:cv,{timestamp:Math.round(i*1e6/fps),duration:Math.round(1e6/fps)});ve.encode(fr,{keyFrame:i%(fps*2)===0});fr.close();
       while(ve.encodeQueueSize>6)await new Promise(r=>setTimeout(r,5));
       if(i%3===0){$('prog').firstChild.style.width=(i/N*100)+'%';await new Promise(r=>setTimeout(r,0))}}
     await ve.flush();ve.close();muxer.finalize()}
@@ -1008,7 +1069,7 @@ async function exportWC(){const [W,H]=expSize(),fps=EXP.fps,dur=total(),N=Math.m
   doneOvl(new Blob([muxer.target.buffer],{type:'video/mp4'}),'mp4')}
 /* --- запись в реальном времени (запасной способ) --- */
 function exportRT(){const [W,H]=expSize(),keepW=cv.width,keepH=cv.height;cv.width=W;cv.height=H;fitCanvas();
-  const stream=cv.captureStream(EXP.fps);if(actx){const dst=actx.createMediaStreamDestination();master.connect(dst);exportDst=dst;dst.stream.getAudioTracks().forEach(t=>stream.addTrack(t))}
+  const stream=(GL.on?glc:cv).captureStream(EXP.fps);if(actx){const dst=actx.createMediaStreamDestination();master.connect(dst);exportDst=dst;dst.stream.getAudioTracks().forEach(t=>stream.addTrack(t))}
   const mime=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'].find(m=>MediaRecorder.isTypeSupported(m))||'';
   chunks=[];try{rec=new MediaRecorder(stream,mime?{mimeType:mime,videoBitsPerSecond:bitrate()}:{})}catch(e){exporting=false;cv.width=keepW;cv.height=keepH;return toast('Запись не поддерживается')}
   rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
@@ -1030,7 +1091,7 @@ scheduleSave=()=>{if(!db||!curProj||exporting)return;clearTimeout(saveTimer);sav
 async function saveProject(){if(!db||!curProj)return;try{const ids=usedMedia(),mt=[];
     for(const id of ids){const m=media[id],base=m.base||id;mt.push({id,base,kind:m.kind,name:m.name,type:(m.file||media[base]?.file)?.type||''});
       if(!curProj.stored.includes(base)){const f=m.file||media[base]?.file;if(f){await tx('files','readwrite',s=>s.put(f,curProj.id+'/'+base));curProj.stored.push(base)}}}
-    let thumb=curProj.thumb;try{const c=document.createElement('canvas');c.width=180;c.height=Math.round(180*cv.height/cv.width);c.getContext('2d').drawImage(cv,0,0,c.width,c.height);thumb=c.toDataURL('image/jpeg',.6)}catch(e){}
+    let thumb=curProj.thumb;try{const c=document.createElement('canvas');c.width=180;c.height=Math.round(180*cv.height/cv.width);c.getContext('2d').drawImage((draw(),GL.on?glc:cv),0,0,c.width,c.height);thumb=c.toDataURL('image/jpeg',.6)}catch(e){}
     curProj={...curProj,updated:Date.now(),thumb,media:mt,state:JSON.parse(snapState())};await tx('projects','readwrite',s=>s.put(curProj))}catch(e){console.warn('save',e)}}
 async function listProjects(){if(!db)return[];return (await tx('projects','readonly',s=>s.getAll())||[]).sort((a,b)=>b.updated-a.updated)}
 function newProject(){curProj={id:nid('p'),name:'Проект '+new Date().toLocaleDateString('ru-RU'),updated:Date.now(),stored:[],media:[],state:null,thumb:''};
