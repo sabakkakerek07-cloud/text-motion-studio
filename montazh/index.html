@@ -42,6 +42,11 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .pxn b{font-size:12px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pxn small{font-size:10px;color:var(--mute)}
 .pxp{position:absolute;left:0;bottom:0;height:3px;background:#1D9965}
 .row.wide label{width:auto;flex:1}
+.txin{width:100%;box-sizing:border-box;background:var(--chip);color:var(--ink);border:0;border-radius:8px;padding:10px 12px;font:400 16px/22px Roboto,system-ui,sans-serif;resize:none;margin:4px 0 8px}
+.txcol{margin-left:auto;width:44px;height:32px;border:0;background:none;padding:0}
+.txtabs{flex-wrap:nowrap;overflow-x:auto}.txtabs .chip{flex:none}
+.txcrv{width:100%;height:170px;background:rgba(29,31,32,.5);border:1px solid rgba(230,224,233,.08);border-radius:10px;touch-action:none;display:block;margin:4px 0 8px}
+#txtpl b{margin-left:6px;opacity:.7}
 </style>
 </head>
 <body>
@@ -218,6 +223,7 @@ textarea,.sheet-in{width:100%;background:var(--chip2);color:var(--ink);border:1p
 <div id="dlg"></div>
 <script src="mp4-muxer.js"></script>
 <script src="mp4box.js"></script>
+<script src="text-animation.js"></script>
 <input type="file" id="fMedia" accept="video/*,image/*" multiple hidden>
 <input type="file" id="fOverlay" accept="video/*,image/*" multiple hidden>
 <input type="file" id="fAudio" accept="audio/*,video/*" hidden>
@@ -489,7 +495,7 @@ const rateAt=(c,r)=>(srcAt(c,r+.02)-srcAt(c,r))/.02;
 const monotonic=c=>!c.preset||!!PRESETS[c.preset].mono;
 function seq(){let s=0;return S.clips.map(c=>{const d=clipDur(c),o={c,start:s,end:s+d};s+=d;return o})}
 const audDur=a=>(a.out-a.in)/(a.speed||1);
-const ovDur=o=>o.kind==='text'||o.kind==='shape'?o.dur:clipDur(o);
+const ovDur=o=>o.kind==='text'||o.kind==='shape'||o.kind==='txm'?o.dur:clipDur(o);
 const itemDur=(k,x)=>k==='a'?audDur(x):k==='o'?ovDur(x):clipDur(x);
 function total(){let e=seq().reduce((m,o)=>o.end,0);for(const o of S.ov)e=Math.max(e,o.start+ovDur(o));for(const a of S.audios)e=Math.max(e,a.start+audDur(a));return e}
 const fmt=t=>{t=Math.max(0,t);const m=Math.floor(t/60),s=t-m*60;return m+':'+(s<10?'0':'')+s.toFixed(1)};
@@ -645,10 +651,10 @@ function drawMainTo(g,W,H,t,stab=true){const a=seq().find(o=>t>=o.start&&t<o.end
   if(stab&&c.stab?.pts?.length){const s=stabAt(c,t-a.start);g.scale(s.z,s.z);g.translate(s.dx*W,s.dy*H)}
   g.scale(c.flipH?-1:1,c.flipV?-1:1);drawSrc(m,c.crop,-dw/2,-dh/2,dw,dh,g);g.restore();return a}
 function draw(){const t=curT(),W=cv.width,H=cv.height;if(S.clips.length&&S.ratio==='orig'&&!exporting){const [w,h]=previewDims();if(w!==cv.width||h!==cv.height)setRatio()}
-  if(GL.on){GL.begin(cv.width,cv.height);{const bg=previewBg(cv.width,cv.height);if(bg){if(!bgCache.t)bgCache.t=GL.canvasTex(bg);GL.layer({tex:bgCache.t,M:[1,0,0,1,0,0],x:0,y:0,w:cv.width,h:cv.height,uv:[0,0,1,1],a:1})}}drawMainGL(t);boxes=[];for(const o of [...S.ov].sort((p,q)=>q.row-p.row)){if(t<o.start||t>=o.start+ovDur(o))continue;if(o.kind==='text')drawText(o,t);else if(o.kind==='shape')drawShape(o,t);else drawMedia(o,t)}GL.end();ctx.clearRect(0,0,cv.width,cv.height)}
+  if(GL.on){GL.begin(cv.width,cv.height);{const bg=previewBg(cv.width,cv.height);if(bg){if(!bgCache.t)bgCache.t=GL.canvasTex(bg);GL.layer({tex:bgCache.t,M:[1,0,0,1,0,0],x:0,y:0,w:cv.width,h:cv.height,uv:[0,0,1,1],a:1})}}drawMainGL(t);boxes=[];for(const o of [...S.ov].sort((p,q)=>q.row-p.row)){if(t<o.start||t>=o.start+ovDur(o))continue;if(o.kind==='text')drawText(o,t);else if(o.kind==='shape')drawShape(o,t);else if(o.kind==='txm')drawTXM(o,t);else drawMedia(o,t)}GL.end();ctx.clearRect(0,0,cv.width,cv.height)}
   else{ctx.fillStyle='#000';ctx.fillRect(0,0,W,H);{const bg=previewBg(W,H);if(bg)ctx.drawImage(bg,0,0)}
     drawMainTo(ctx,W,H,t);boxes=[];
-    for(const o of [...S.ov].sort((p,q)=>q.row-p.row)){if(t<o.start||t>=o.start+ovDur(o))continue;if(o.kind==='text')drawText(o,t);else if(o.kind==='shape')drawShape(o,t);else drawMedia(o,t)}}
+    for(const o of [...S.ov].sort((p,q)=>q.row-p.row)){if(t<o.start||t>=o.start+ovDur(o))continue;if(o.kind==='text')drawText(o,t);else if(o.kind==='shape')drawShape(o,t);else if(o.kind==='txm')drawTXM(o,t);else drawMedia(o,t)}}
   if(sel?.type==='o'&&!playing&&!exporting&&!trackUI){const o=find(sel),b=boxes.find(b=>b.id===sel.id);if(o?.track?.pts?.length)drawPath(o);if(b)drawGizmo(b,o)}
   if(trackUI)drawTrackBox()}
 function drawMedia(o,t){const m=media[o.src];let [sw,sh]=srcSize(m,o.crop);if(!sw&&m?.w){const cr=o.crop;sw=m.w*(cr?1-cr.l-cr.r:1);sh=m.h*(cr?1-cr.t-cr.b:1)}if(!sw)return;const W=cv.width,H=cv.height,v=valAt(o,t);
@@ -832,7 +838,7 @@ const SHAPES=[
  ['CURVED_ARROW',25,'shape_curved_arrow','shape_geometry_curved_arrow',[.22,.08,.32,.12],1.35],
  ['CIRCULAR_ARROW',26,'shape_circular_arrow','shape_geometry_circular_arrow',[.2,.08,.78,.08],1.2]];
 const SHAPE_BY=Object.fromEntries(SHAPES.map(s=>[s[0],s]));
-const isGen=o=>o.kind==='text'||o.kind==='shape';
+const isGen=o=>o.kind==='text'||o.kind==='shape'||o.kind==='txm';
 const SHP=(()=>{let c,g,p,ok=null,loc={};
   function init(){if(ok!==null)return ok;try{c=document.createElement('canvas');g=c.getContext('webgl',{premultipliedAlpha:true,alpha:true,preserveDrawingBuffer:true,antialias:false});
     if(!g||!g.getExtension('OES_standard_derivatives'))return ok=false;
@@ -884,6 +890,129 @@ function shapeSheet(){const o=find(sel);if(!o||o.kind!=='shape')return;const sp=
   bindRange('shw',x=>{sp.stroke.width=x;sync()},x=>x+'%');bindRange('sha',x=>{sp.aspect=x;sync()},x=>(+x).toFixed(2));
   const g=i=>x=>{sp.geo=sp.geo||[...d[4]];sp.geo[i]=x;sync()};
   if($('shr'))bindRange('shr',g(1),x=>Math.round(x*100)+'%');if($('sht'))bindRange('sht',g(0),x=>Math.round(x*100)+'%');if($('shd'))bindRange('shd',g(2),x=>Math.round(x*100)+'%')}
+
+/* ================= Text Motion — анимация пользователя (text-animation-kit 1.0.0) =================
+   Движок text-animation.js подключён как есть (единственное дополнение — наружу отдан drawLayer).
+   Слой монтажа kind:'txm' хранит все настройки движка в o.txm; положение/масштаб/поворот рамки (o.tf) и ключевые кадры
+   редактора накладываются сверху. Время анимации отсчитывается от начала слоя, конец слоя = end (для fadeOut).
+   В GL-режиме буквы движка рисуются прямо в общий GPU-кадр (спрайт буквы → текстура один раз), без перерисовки холста. */
+const TXK=window.TextMotion,TXI=window.TMS;
+const txmOK=()=>!!(TXK&&TXI&&TXI.drawLayer);
+/* кэш спрайтов букв движка + их GPU-текстуры (удаляются вместе со спрайтом) */
+const TXCache=TXI?class extends TXI.SpriteCache{
+  set(k,v){this.map.set(k,v);this.bytes+=v.bytes;while(this.bytes>this.max&&this.map.size>1){const f=this.map.keys().next().value,o=this.map.get(f);this.map.delete(f);this.bytes-=o.bytes;if(o.c._gt&&GL.on)GL.del(o.c._gt)}}
+  clear(){if(GL.on)this.map.forEach(o=>o.c._gt&&GL.del(o.c._gt));super.clear()}}:null;
+const txmMctx=document.createElement('canvas').getContext('2d');
+const txmEnv=TXI?{logicalW:TXI.LOGICAL_W,logicalH:640,pixelScale:1,ctx:null,cache:new TXCache(128<<20),
+  measure(f,ch){if(txmMctx.font!==f)txmMctx.font=f;return txmMctx.measureText(ch).width}}:null;
+/** «Контекст» с API canvas, который вместо рисования кладёт спрайты букв в GL-кадр. */
+const txmGL={M:[1,0,0,1,0,0],st:[],globalAlpha:1,a0:1,mode:0,
+  save(){this.st.push([this.M,this.globalAlpha])},restore(){const s=this.st.pop();if(s){this.M=s[0];this.globalAlpha=s[1]}},
+  translate(x,y){this.M=mTr(this.M,x,y)},rotate(a){this.M=mRot(this.M,a)},scale(x,y){this.M=mScale(this.M,x,y)},
+  transform(a,b,c,d,e,f){const M=this.M;this.M=[M[0]*a+M[2]*b,M[1]*a+M[3]*b,M[0]*c+M[2]*d,M[1]*c+M[3]*d,M[0]*e+M[2]*f+M[4],M[1]*e+M[3]*f+M[5]]},
+  setTransform(a,b,c,d,e,f){this.M=[a,b,c,d,e,f]},
+  drawImage(img,x,y,w,h){const a=this.globalAlpha*this.a0;if(a<=0.002)return;const tex=img._gt||(img._gt=GL.canvasTex(img));GL.layer({tex,M:this.M,x,y,w,h,uv:[0,0,1,1],a,mode:this.mode})}};
+/** Настройки движка на кадр t: o.txm + рамка редактора (tf/ключевые кадры). */
+function txmLayer(o,t){const v=valAt(o,t),k=v.scale/100,x=o.txm;
+  return Object.assign({},x,{id:o.id,start:0,end:o.dur,x:v.x*100,y:v.y*100,rotation:(x.rotation||0)+v.rot,scaleX:x.scaleX*k,scaleY:x.scaleY*k,opacity:x.opacity*Math.max(0,Math.min(1,v.opacity))})}
+function drawTXM(o,t){if(!txmOK())return;const W=cv.width,H=cv.height,l=txmLayer(o,t),k=W/TXI.LOGICAL_W;
+  txmEnv.logicalH=TXI.LOGICAL_W*H/W;txmEnv.pixelScale=k;
+  if(o.txm.font&&o.txm.fid)ensureFont(o.txm.fid,+o.txm.weight>=600?700:400);
+  const lay=TXI.layout(txmEnv,l),b=TXI.boxOf(l,lay);
+  boxes.push({id:o.id,cx:l.x/100*W,cy:l.y/100*H,w:b.w*k*l.scaleX/100,h:b.h*k*l.scaleY/100,rot:l.rotation});
+  if(GL.on){txmGL.M=[k,0,0,k,0,0];txmGL.st=[];txmGL.globalAlpha=1;txmGL.a0=1;txmGL.mode=BMODE[o.blend]||0;txmEnv.ctx=txmGL;TXI.drawLayer(txmEnv,l,t-o.start,false);return}
+  ctx.save();ctx.setTransform(k,0,0,k,0,0);ctx.globalAlpha=1;ctx.globalCompositeOperation=BLEND[o.blend]||'source-over';txmEnv.ctx=ctx;TXI.drawLayer(txmEnv,l,t-o.start,false);ctx.restore()}
+/* шрифты: Arial + шрифты редактора (Google Fonts) */
+const txmFonts=()=>[['Arial','Arial',''],...A.fonts.map(f=>[f.family,f.name||f.family,f.id])];
+
+/* ---------- шаблоны: встроенные из набора + сохранённые пользователем ---------- */
+const TXM_SKIP=['id','text','start','end'];
+function txmUserTpl(){try{return JSON.parse(localStorage.getItem('tk-txm-tpl')||'{}')}catch(e){return{}}}
+function txmSaveTpl(all){try{localStorage.setItem('tk-txm-tpl',JSON.stringify(all))}catch(e){toast('Не удалось сохранить шаблон')}}
+const txmDefName=()=>{try{return localStorage.getItem('tk-txm-def')||''}catch(e){return''}};
+const txmSetDef=n=>{try{localStorage.setItem('tk-txm-def',n)}catch(e){}};
+function txmTplData(name){const u=txmUserTpl();return u[name]||TXK.TEMPLATES[name]||null}
+/** Снимок настроек слоя для шаблона: рамка (позиция, масштаб, поворот) «запекается» в настройки. */
+function txmSnapshot(o){const x={...o.txm},k=o.tf.scale/100;for(const n of TXM_SKIP)delete x[n];
+  x.x=o.tf.x*100;x.y=o.tf.y*100;x.rotation=(x.rotation||0)+o.tf.rot;x.scaleX=x.scaleX*k;x.scaleY=x.scaleY*k;x.dur=o.dur;return x}
+/** Применить шаблон к слою: текст и время слоя остаются. */
+function txmApply(o,name){const d=txmTplData(name);if(!d)return;const fid=d.fid;const l=TXK.layer({...d,text:o.txm.text});for(const n of TXM_SKIP)if(n!=='text')delete l[n];
+  if(fid)l.fid=fid;o.txm=l;o.tf={x:l.x/100,y:l.y/100,scale:100,rot:0};o.kf=[];o.tplName=name}
+function newTXM(){const name=txmDefName(),d=(name&&txmTplData(name))||{};const l=TXK.layer({...d,text:'Текст'});for(const n of TXM_SKIP)if(n!=='text')delete l[n];if(d.fid)l.fid=d.fid;
+  return{id:nid('o'),kind:'txm',txm:l,tplName:name||'',start:T,dur:d.dur||3,row:0,tf:{x:l.x/100,y:l.y/100,scale:100,rot:0},opacity:1,blend:'NORMAL',flipH:false,flipV:false,kf:[]}}
+
+/* ---------- окно настроек ---------- */
+const TXM_TABS=[['text','Текст'],['look','Вид'],['form','Форма'],['path','Контур'],['fx','Эффекты'],['anim','Анимация']];
+const TXM_GROUPS={look:['size','spacing','opacity'],form:['x','y','rotation','skewX','skewY','scaleX','scaleY','rx','ry','perspective'],
+  path:['radius','arc','offset','oval'],fx:['glow','glowBlur','shadow','sx','sy','shadowBlur','stroke'],
+  anim:['speed','distance','motionBlur','entryBlur','fadeOut','letterAmp','letterDelay','letterFreq','letterDecay','letterSpeed']};
+const TXM_PRESET={fly:'Прилёт',bounce:'Отскок',wave:'Волна',fade:'Плавно',zoom:'Из центра',none:'Без анимации'};
+const TXM_DIR={right:'Справа',left:'Слева',top:'Сверху',bottom:'Снизу',tl:'↖',tr:'↗',bl:'↙',br:'↘',topic:'Topic',good:'Good',was:'Was'};
+const TXM_PATH={line:'Прямо',up:'Дуга вверх',down:'Дуга вниз',circle:'Круг',oval:'Овал'};
+const txmFmt=(k,v)=>{const st=TXK.RANGES[k]?.[2]||1;return st<1?(+v).toFixed(st<.01?3:st<.1?2:1).replace(/\.?0+$/,''):Math.round(v)};
+let txmTab='text';
+function txmSheet(tab){const o=find(sel);if(!o||o.kind!=='txm'||!txmOK())return;if(tab)txmTab=tab;const x=o.txm,u=txmUserTpl(),def=txmDefName();
+  const val=k=>k==='x'?o.tf.x*100:k==='y'?o.tf.y*100:x[k];
+  const sl=k=>{const r=TXK.RANGES[k];return slider('tx_'+k,esc(r[3]),r[0],r[1],r[2],val(k),v=>txmFmt(k,v))};
+  const col=(k,lab)=>`<div class="row"><label>${lab}</label><input type="color" id="tx_${k}" value="${x[k]}" class="txcol"></div>`;
+  const tog=(k,lab)=>`<div class="row"><label>${lab}</label><button class="chip${x[k]?' on':''}" id="tx_${k}" style="margin-left:auto">${x[k]?'Вкл':'Выкл'}</button></div>`;
+  const sel_=(k,map)=>`<div class="chips" id="tx_${k}">${Object.entries(map).map(([v,l])=>`<button class="chip${x[k]===v?' on':''}" data-v="${v}">${esc(l)}</button>`).join('')}</div>`;
+  const tpls=[...Object.keys(TXK.TEMPLATES).map(n=>[n,0]),...Object.keys(u).map(n=>[n,1])];
+  let body='';
+  if(txmTab==='text')body=`<textarea id="tx_text" class="txin" rows="2" maxlength="250">${esc(x.text)}</textarea>
+    <div class="row wide"><label>Шаблоны</label></div>
+    <div class="chips" id="txtpl">${tpls.map(([n,mine])=>`<button class="chip${o.tplName===n?' on':''}" data-v="${esc(n)}">${n===def?'★ ':''}${esc(n)}${mine?' <b data-del="'+esc(n)+'">×</b>':''}</button>`).join('')}</div>
+    <div class="chips"><button class="chip" id="txsave">Сохранить как шаблон</button><button class="chip" id="txdef">Шаблон для новых текстов</button><button class="chip" id="txall">Применить ко всем Text Motion</button></div>
+    <div class="chips"><button class="chip" id="txexp">Экспорт шаблонов</button><button class="chip" id="tximp">Импорт шаблонов</button><input type="file" id="tximpf" accept=".json,application/json" hidden></div>
+    <p class="hint">Шаблон хранит все настройки (вид, форму, контур, эффекты, анимацию, кривую, положение). Текст и время слоя при применении не меняются.</p>`;
+  else if(txmTab==='look')body=`<div class="row wide"><label>Шрифт</label></div><div class="chips" id="tx_font">${txmFonts().map(([fam,lab,id])=>`<button class="chip${x.font===fam?' on':''}" data-v="${esc(fam)}" data-id="${esc(id)}" style="font-family:'${esc(fam)}'">${esc(lab)}</button>`).join('')}</div>
+    <div class="row wide"><label>Жирность</label></div>${sel_('weight',{400:'400',500:'500',600:'600',700:'700',800:'800',900:'900'})}
+    ${col('color','Цвет текста')}${TXM_GROUPS.look.map(sl).join('')}${tog('fit','Уменьшать, если не помещается')}`;
+  else if(txmTab==='form')body=TXM_GROUPS.form.map(sl).join('');
+  else if(txmTab==='path')body=`${sel_('path',TXM_PATH)}${TXM_GROUPS.path.map(sl).join('')}`;
+  else if(txmTab==='fx')body=`${col('glowColor','Цвет свечения')}${sl('glow')}${sl('glowBlur')}${col('shadowColor','Цвет тени')}${['shadow','sx','sy','shadowBlur'].map(sl).join('')}${col('strokeColor','Цвет обводки')}${sl('stroke')}`;
+  else body=`<div class="row wide"><label>Тип появления</label></div>${sel_('preset',TXM_PRESET)}<div class="row wide"><label>Откуда прилетает</label></div>${sel_('dir',TXM_DIR)}
+    ${TXM_GROUPS.anim.map(sl).join('')}${tog('autoLetters','Авто-отскок для длинных слов')}
+    <div class="row wide"><label>Кривая прилёта слова</label><button class="chip" id="txcr0" style="margin-left:auto">${L_('reset')}</button></div><canvas id="txcrv" class="txcrv"></canvas>`;
+  openSheet(`<h3>Text Motion<button>${L_('done')}</button></h3><div class="chips txtabs" id="txtab">${TXM_TABS.map(([k,l])=>`<button class="chip${txmTab===k?' on':''}" data-v="${k}">${l}</button>`).join('')}</div>${body}
+    <div class="chips"><button class="chip" id="txplay">▶ Проиграть слой</button></div>`);
+  const redraw=()=>{renderTL();if(!playing)draw()};
+  const setX=(k,v)=>{o.txm[k]=v;o.tplName='';redraw()};
+  pick('txtab',v=>txmSheet(v));
+  $('txplay').onclick=()=>{seekTo(o.start);play()};
+  for(const k of Object.keys(TXK.RANGES))bindRange('tx_'+k,v=>{if(k==='x')o.tf.x=v/100;else if(k==='y')o.tf.y=v/100;else o.txm[k]=v;o.tplName='';redraw()},v=>txmFmt(k,v));
+  for(const k of TXK.COLORS){const el=$('tx_'+k);if(el)el.oninput=e=>setX(k,e.target.value)}
+  for(const k of ['fit','autoLetters']){const el=$('tx_'+k);if(el)el.onclick=()=>{setX(k,!o.txm[k]);txmSheet()}}
+  for(const k of ['weight','path','preset','dir'])pick('tx_'+k,v=>setX(k,v));
+  pick('tx_font',(v,b)=>{o.txm.font=v;o.txm.fid=b.dataset.id||'';if(o.txm.fid)ensureFont(o.txm.fid,700);o.tplName='';redraw()});
+  const ta=$('tx_text');if(ta)ta.oninput=()=>{o.txm.text=ta.value.replace(/\n/g,' ').slice(0,250);redraw()};
+  if(txmTab==='text'){
+    $('txtpl').onclick=e=>{const d=e.target.closest('[data-del]');if(d){e.stopPropagation();const all=txmUserTpl();delete all[d.dataset.del];txmSaveTpl(all);if(txmDefName()===d.dataset.del)txmSetDef('');txmSheet();return}
+      const b=e.target.closest('[data-v]');if(!b)return;txmApply(o,b.dataset.v);redraw();txmSheet()};
+    $('txsave').onclick=()=>{const n=(prompt('Название шаблона',o.tplName&&txmUserTpl()[o.tplName]?o.tplName:'Мой шаблон')||'').trim();if(!n)return;
+      const all=txmUserTpl();all[n]=txmSnapshot(o);txmSaveTpl(all);o.tplName=n;toast('Шаблон «'+n+'» сохранён');txmSheet()};
+    $('txdef').onclick=()=>{const n=o.tplName;if(!n)return toast('Сначала выберите или сохраните шаблон');txmSetDef(n);toast('Новые Text Motion будут с шаблоном «'+n+'»');txmSheet()};
+    $('txall').onclick=()=>{const snap=txmSnapshot(o);let c=0;
+      for(const q of S.ov)if(q.kind==='txm'&&q!==o){const keep=q.txm.text,d=snap;const l=TXK.layer({...d,text:keep});for(const m of TXM_SKIP)if(m!=='text')delete l[m];if(d.fid)l.fid=d.fid;q.txm=l;q.tf={x:l.x/100,y:l.y/100,scale:100,rot:0};q.kf=[];q.tplName=o.tplName;c++}
+      redraw();toast(c?'Применено к '+c+' слоям':'Других Text Motion нет')};
+    $('txexp').onclick=()=>{const all=txmUserTpl();if(!Object.keys(all).length)return toast('Нет сохранённых шаблонов');
+      const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({kind:'text-motion-templates',version:TXK.version,templates:all},null,1)],{type:'application/json'}));a.download='text-motion-templates.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)};
+    $('tximp').onclick=()=>$('tximpf').click();
+    $('tximpf').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const j=JSON.parse(await f.text()),src=j.templates||j;const all=txmUserTpl();let c=0;
+        for(const [n,d] of Object.entries(src))if(d&&typeof d==='object'){all[n]=d;c++}txmSaveTpl(all);toast('Импортировано шаблонов: '+c);txmSheet()}catch(x){toast('Файл не похож на шаблоны')}}}
+  if(txmTab==='anim')txmCurve(o,redraw)}
+/* редактор кривой прилёта: 6 точек Безье, крайние закреплены, 4 средние тянутся пальцем */
+function txmCurve(o,redraw){const c=$('txcrv');if(!c)return;const dpr=devicePixelRatio||1,R=c.getBoundingClientRect();c.width=R.width*dpr;c.height=R.height*dpr;const g=c.getContext('2d');
+  const pad=14*dpr,W=c.width-pad*2,H=c.height-pad*2,y0=.15;const X=p=>pad+p[0]*W,Y=p=>pad+H-(p[1]+y0)/(1.3+y0)*H;
+  const paint=()=>{const P=o.txm.curve;g.clearRect(0,0,c.width,c.height);g.strokeStyle='rgba(230,224,233,.12)';g.lineWidth=dpr;for(const v of [0,1]){g.beginPath();g.moveTo(pad,Y([0,v]));g.lineTo(pad+W,Y([0,v]));g.stroke()}
+    g.strokeStyle='rgba(230,224,233,.25)';g.beginPath();P.forEach((p,i)=>i?g.lineTo(X(p),Y(p)):g.moveTo(X(p),Y(p)));g.stroke();
+    g.strokeStyle='#EA0A54';g.lineWidth=2*dpr;g.beginPath();for(let i=0;i<=120;i++){const x=i/120,yv=TXI.curveAt(P,x)[0];i?g.lineTo(X([x,yv]),Y([x,yv])):g.moveTo(X([x,yv]),Y([x,yv]))}g.stroke();
+    P.forEach((p,i)=>{g.fillStyle=i===0||i===5?'rgba(230,224,233,.5)':'#fff';g.beginPath();g.arc(X(p),Y(p),(i===0||i===5?4:7)*dpr,0,7);g.fill()})};
+  let dragI=-1;const pt=e=>{const r=c.getBoundingClientRect();return[(e.clientX-r.left)*dpr,(e.clientY-r.top)*dpr]};
+  c.onpointerdown=e=>{const [px,py]=pt(e),P=o.txm.curve;let best=-1,bd=30*dpr;for(let i=1;i<5;i++){const d=Math.hypot(X(P[i])-px,Y(P[i])-py);if(d<bd){bd=d;best=i}}dragI=best;if(best>0)c.setPointerCapture(e.pointerId)};
+  c.onpointermove=e=>{if(dragI<1)return;const [px,py]=pt(e),P=o.txm.curve.map(p=>[...p]);P[dragI]=[Math.max(0,Math.min(1,(px-pad)/W)),Math.max(-y0,Math.min(1.3,(pad+H-py)/H*(1.3+y0)-y0))];o.txm.curve=P;o.tplName='';paint();redraw()};
+  c.onpointerup=c.onpointercancel=()=>dragI=-1;
+  $('txcr0').onclick=()=>{o.txm.curve=JSON.parse(JSON.stringify(TXI.FINAL_CURVE));o.tplName='';paint();redraw()};paint()}
 
 
 const sprites=new Map();
@@ -948,7 +1077,7 @@ function renderTL(){const L=lay(),q=seq(),end=Math.max(total(),1);let h='';
   const mEnd=q.length?q[q.length-1].end:0;h+=`<button class="mute" data-act="mute" style="left:${-46}px;top:${L.mTop+6}px" title="Звук последовательности">${ic(S.muteMain?'volume_off':'volume_up')}</button><button class="plus" data-act="addMain" style="left:${tlX(mEnd)+6}px;top:${L.mTop+10}px" title="Добавить клип">${ic('add')}</button>`;
 
   for(const o of S.ov){const sl=sel?.type==='o'&&sel.id===o.id,d=ovDur(o),m=media[o.src]||{};
-    const tx=o.text?.split('\n')[0]||'',lab=o.kind==='shape'?esc(L_(SHAPE_BY[o.shape.k]?.[3]||'shape')):o.kind==='text'?Array(Math.max(1,Math.ceil(d*pps/(tx.length*11+34)))).fill(esc(tx)).join('&emsp;'):esc(m.name||'');
+    const tx=o.text?.split('\n')[0]||'',lab=o.kind==='txm'?'✦ '+esc(o.txm.text):o.kind==='shape'?esc(L_(SHAPE_BY[o.shape.k]?.[3]||'shape')):o.kind==='text'?Array(Math.max(1,Math.ceil(d*pps/(tx.length*11+34)))).fill(esc(tx)).join('&emsp;'):esc(m.name||'');
     h+=`<div class="it o ${o.kind}${sl?' sel':''}" data-k="o" data-id="${o.id}" style="left:${tlX(o.start)}px;width:${Math.max(2,d*pps-2)}px;top:${L.oTop+o.row*(OROW+4)}px;height:${OROW}px;${o.kind!=='text'&&m.thumb?`background-image:url(${m.thumb})`:''}"><span>${lab}</span><em class="dur">${d.toFixed(1)}s</em>${kfMarks(o,d)}${handles}</div>`}
   for(const a of S.audios){const sl=sel?.type==='a'&&sel.id===a.id,m=media[a.src]||{};h+=`<div class="it a${sl?' sel':''}" data-k="a" data-id="${a.id}" style="left:${tlX(a.start)}px;width:${Math.max(2,audDur(a)*pps-2)}px;top:${L.aTop+a.row*(AROW+4)}px;height:${AROW}px"><canvas></canvas><span>♪ ${esc(m.name||L_('audio'))}</span>${handles}</div>`}
   tk.innerHTML=h;tl.style.height=Math.max(200,Math.min(L.h,330))+'px';
@@ -1061,14 +1190,14 @@ const tb=(icn,label,act,cls='')=>act==='back'?`<button class="tb back" data-a="b
 function renderTools(){let h;const s=find(sel);
   // Порядок кнопок — как в Tracket (EditorToolbars.kt: контейнеры j79 / cn9 / z77 / l90 из APK)
   const fl=(o,a)=>tb(o.flipH?'flip_horizontal_active':'flip_horizontal',L_('flip_horizontal'),a+'H',o.flipH?'on':'')+tb(o.flipV?'flip_vertical_active':'flip_vertical',L_('flip_vertical'),a+'V',o.flipV?'on':'');
-  if(!s){sel=null;h=tb('add_sound',L_('audio'),'audio')+tb('add_image',L_('media'),'overlay')+tb('add_text',L_('text'),'addText')+tb('add_marker',L_('markers'),'markers')+tb('add_shape',L_('shape'),'addShape')+(S.clips.length?tb('split',L_('split'),'splitAt'):'')}
+  if(!s){sel=null;h=tb('add_sound',L_('audio'),'audio')+tb('add_image',L_('media'),'overlay')+tb('add_text',L_('text'),'addText')+tb('animations','Text Motion','addTXM')+tb('add_marker',L_('markers'),'markers')+tb('add_shape',L_('shape'),'addShape')+(S.clips.length?tb('split',L_('split'),'splitAt'):'')}
   else if(sel.type==='v'){const vid=media[s.src]?.kind==='video';h=tb('arrow_back','','back')+tb('split',L_('split'),'split')+tb('speed',L_('speed'),'speed')+tb('stabilizer',L_('stabilizer'),'stab')+tb('duplicate',L_('duplicate'),'dup')+tb('move_to_overlay',L_('copy_to_overlay'),'toOverlay')+tb('replace',L_('replace'),'replace')+tb('delete',L_('delete'),'del','red')
     +tb('crop',L_('crop'),'crop')+tb(s.fit==='cover'?'fit_stab':'stab_crop',s.fit==='cover'?'Вписать':'Заполнить','fit')+(vid?tb(s.vol>0&&!S.muteMain?'volume_up':'volume_off',L_('volume'),'vol')+tb('volume_fade',L_('fade'),'fade'):'')+tb('freeze',L_('freeze'),'freeze')
     +tb('time_remap',L_('time_remap_toolbar_title'),'remap')+tb('reverse',L_('reverse'),'reverse')+(vid?tb('extract_audio',L_('extract_audio_toolbar_title'),'extractAudio'):'')+fl(s,'flipV')}
   else if(sel.type==='o'){const has=kfAt(s,T),vid=s.kind==='video',med=!isGen(s);
     h=tb('arrow_back','','back')+tb('split',L_('split'),'split')
     +(s.kind==='text'?tb('edit',L_('edit'),'editText')+tb('style',L_('text_param_style'),'styleText')+tb('animations',L_('animations'),'anim'):'')
-    +(s.kind==='shape'?tb('shapes',L_('shape'),'shapeEdit'):'')
+    +(s.kind==='shape'?tb('shapes',L_('shape'),'shapeEdit'):'')+(s.kind==='txm'?tb('edit','Text Motion','txmEdit'):'')
     +tb('motion_tracking',L_('motion_tracking'),'track')+tb(has?'keyframe_remove':'keyframe_add',has?'Убрать ключ':'Ключ','kf')+tb('duplicate',L_('duplicate'),'dup')
     +(vid?tb('move_to_sequence',L_('copy_to_main'),'toMain'):'')+(med?tb('replace',L_('replace'),'replace')+tb('crop',L_('crop'),'crop'):'')+tb('delete',L_('delete'),'del','red')
     +(vid?tb('speed',L_('speed'),'speed'):'')+tb('opacity',L_('text_param_alpha'),'opacity')+tb('composition',L_('blend'),'blend')
@@ -1101,6 +1230,8 @@ const ACT={
   flipVV:()=>commit(()=>{const s=find(sel);s.flipV=!s.flipV}),flipOV:()=>commit(()=>{const s=find(sel);s.flipV=!s.flipV}),
   addShape:()=>commit(()=>{const x=newShape();x.row=freeRow(S.ov,x.start,x.start+x.dur);S.ov.push(x);sel={type:'o',id:x.id};setTimeout(()=>shapeSheet(),50)}),
   shapeEdit:()=>shapeSheet(),
+  addTXM:()=>{if(!txmOK())return toast('Text Motion не загрузился');commit(()=>{const x=newTXM();x.row=freeRow(S.ov,x.start,x.start+x.dur);S.ov.push(x);sel={type:'o',id:x.id}});setTimeout(()=>txmSheet('text'),50)},
+  txmEdit:()=>txmSheet(),
   replace:()=>{const f=$('fReplace');f.accept=sel.type==='a'?'audio/*,video/*':'video/*,image/*';f.click()},
   extractAudio:()=>{const s=find(sel);if(!s||media[s.src]?.kind!=='video')return;if(s.curve||s.hold||(s.preset&&s.preset!=='DIRECT'))return toast('Сначала удалите ремап времени и реверс');
     const st=sel.type==='v'?seq().find(q=>q.c.id===s.id).start:s.start;
