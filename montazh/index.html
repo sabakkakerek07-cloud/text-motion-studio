@@ -65,7 +65,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 <section id="stage">
   <div id="cvw"><div id="stack"><canvas id="glc"></canvas><canvas id="cv" width="720" height="1280"></canvas></div></div>
   <div id="ctrl">
-    <div class="l"><button class="ib" id="fs" title="Во весь экран" data-ic="fullscreen"></button><button class="ib" id="eyeBtn" title="Фон предпросмотра" data-ic="preview_background"></button></div>
+    <div class="l"><button class="ib" id="fs" title="Во весь экран" data-ic="fullscreen"></button><button class="ib" id="eyeBtn" title="Настройки превью" data-ic="view_settings"></button></div>
     <div class="m"><button class="ib" id="prevClip" title="Предыдущий клип" data-ic="skip_previous"></button><button class="ib" id="play" title="Воспроизвести" data-ic="play"></button><button class="ib" id="nextClip" title="Следующий клип" data-ic="skip_next"></button></div>
     <div class="r"><button class="ib" id="undo" title="Отменить" data-ic="undo"></button><button class="ib" id="redo" title="Повторить" data-ic="redo"></button></div>
   </div>
@@ -157,8 +157,9 @@ textarea,.sheet-in{width:100%;background:var(--chip2);color:var(--ink);border:1p
 .ab{display:flex;align-items:center;justify-content:space-between;margin:12px 0 4px}.ab b{font-size:15px}.ab small{display:block;color:var(--mute);font-size:11px;font-weight:500}.ab .chip{background:var(--sel);color:var(--selink)}
 .tin{display:flex;align-items:center;gap:8px;background:var(--chip2);border:1px solid #444448;border-radius:12px;padding:0 12px;margin-bottom:12px}.tin .sheet-in{border:0;background:none;padding:12px 0}
 #crv{width:100%;height:auto;background:var(--chip2);border-radius:12px;touch-action:none}
-#toast{position:fixed;left:50%;top:70px;transform:translateX(-50%);background:#3a3a3d;padding:10px 16px;border-radius:12px;font-weight:500;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:50;max-width:90vw;text-align:center}
-#toast.on{opacity:1}
+/* верхний снекбар из APK (jfh "top_snackbar", fs2): во всю ширину, радиус 22, фон #EDEAEA, текст #1C1B1F bodyMedium, высота от 56, тень 10dp */
+#toast{position:fixed;left:12px;right:12px;top:calc(8px + env(safe-area-inset-top));min-height:56px;display:flex;align-items:center;background:#EDEAEA;color:#1C1B1F;padding:14px 16px;border-radius:22px;font:400 14px/20px Roboto,system-ui,sans-serif;letter-spacing:.25px;box-shadow:0 6px 20px #0006;opacity:0;transform:translateY(-12px);transition:opacity .2s,transform .2s;pointer-events:none;z-index:50}
+#toast.on{opacity:1;transform:none}
 #ovl{position:fixed;inset:0;background:#000c;display:none;align-items:center;justify-content:center;z-index:40;padding:24px}
 #ovl.on{display:flex}
 #ovl>div{background:var(--panel);border-radius:20px;padding:22px;width:min(360px,100%);text-align:center}
