@@ -158,7 +158,7 @@ textarea,.sheet-in{width:100%;background:var(--chip2);color:var(--ink);border:1p
 #prog i{display:block;height:100%;width:0;background:#fff}
 #ovl button{height:46px;padding:0 20px;border-radius:12px;font-weight:800;margin:4px}
 #save{background:var(--sel);color:var(--selink)}#cl{background:var(--chip)}
-#hid{position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;overflow:hidden;pointer-events:none}
+#hid{position:fixed;left:0;bottom:0;width:4px;height:4px;opacity:.01;overflow:hidden;pointer-events:none;z-index:-1}#hid video{width:4px;height:4px}
 /* Проекты — как экран «Проекты (N)» в приложении */
 #projects{position:fixed;inset:0;background:#111113;z-index:35;display:none;flex-direction:column;padding:calc(10px + env(safe-area-inset-top)) 14px calc(96px + env(safe-area-inset-bottom));overflow:auto;touch-action:pan-y}
 #projects.on{display:flex}
@@ -336,23 +336,43 @@ function freeRow(L,s,e,except){for(let r=0;;r++)if(!L.some(x=>x.id!==except&&x.r
 $('addFirst').onclick=()=>$('fMedia').click();
 
 /* ================= Воспроизведение ================= */
-function curT(){if(forcedT!=null)return forcedT;return playing?playT0+(performance.now()-playN0)/1000:T}
+/* --- Воспроизведение. Главное видео — «ведущие часы»: время берём из самого <video>, а не из таймера.
+   Остальные видео и звук подстраиваются под него мягко (скоростью ±10%), перематываются только при большом расхождении. --- */
+let mclk=null;   // {m,c,start} — активный главный клип с обычной скоростью
+function curT(){if(forcedT!=null)return forcedT;if(!playing)return T;
+  const now=performance.now(),clock=playT0+(now-playN0)/1000;
+  if(mclk){const el=mclk.m.el;if(!el.paused&&!el.seeking&&el.readyState>=3){const t=mclk.start+(el.currentTime-mclk.c.in)*F(mclk.c);
+    if(t>=mclk.start&&Math.abs(t-clock)<.6){playT0=t;playN0=now;return t}}}
+  return clock}
 function play(){if(!S.clips.length&&!S.ov.length)return;ensureAudio();if(T>=total()-.05)T=0;playing=true;playT0=T;playN0=performance.now();$('play').innerHTML=ic('pause');sync()}
-function pause(){playing=false;T=curT();for(const id in media){const el=media[id].el;if(el&&el.pause)el.pause()}$('play').innerHTML=ic('play');sync()}
+function pause(){playing=false;T=curT();mclk=null;for(const id in media){const el=media[id].el;if(el&&el.pause)el.pause()}$('play').innerHTML=ic('play');sync()}
 $('play').onclick=()=>playing?pause():play();
 function fade(t,s,d,fi,fo){let g=1;if(fi>0)g=Math.min(g,(t-s)/fi);if(fo>0)g=Math.min(g,(s+d-t)/fo);return Math.max(0,Math.min(1,g))}
-function drive(m,want,rate,vol,active){const el=m?.el;if(!el||m.kind==='image')return;
+function setGain(m,v){if(m.gain){if(Math.abs(m.gain.gain.value-v)>.005)m.gain.gain.value=v}else{const x=Math.min(1,v);if(Math.abs(m.el.volume-x)>.005)m.el.volume=x}}
+function drive(m,want,rate,vol,active,role){const el=m?.el;if(!el||m.kind==='image')return;
   if(!active){if(!el.paused)el.pause();return}
-  // обычная скорость — воспроизведение с playbackRate; стоп-кадр, реверс и >16× — покадровая перемотка без звука
+  // стоп-кадр, реверс и >16× — покадровая перемотка без звука
   const scrub=!playing||rate<.07||rate>16;
-  const g=scrub||rate>4?0:vol;if(m.gain)m.gain.gain.value=playing?g:vol;else el.volume=Math.min(1,playing?g:vol);
-  if(!scrub){const r=Math.round(rate*100)/100;if(Math.abs(el.playbackRate-r)>.01)el.playbackRate=r;if(Math.abs(el.currentTime-want)>.25&&!el.seeking)el.currentTime=want;if(el.paused)el.play().catch(()=>{})}
-  else{if(!el.paused)el.pause();if(Math.abs(el.currentTime-want)>.02&&!el.seeking)el.currentTime=want}}
-function sync(){const t=curT(),used=new Set();
-  const a=seq().find(o=>t>=o.start&&t<o.end);
-  if(a){const c=a.c,r=t-a.start;used.add(c.src);drive(media[c.src],srcAt(c,r),c.hold?0:rateAt(c,r),(S.muteMain?0:c.vol)*fade(t,a.start,a.end-a.start,c.fadeIn,c.fadeOut),true)}
-  for(const o of S.ov){if(o.kind!=='video')continue;const d=ovDur(o),r=t-o.start;if(r>=0&&r<d){used.add(o.src);drive(media[o.src],srcAt(o,r),rateAt(o,r),o.vol,true)}}
-  for(const au of S.audios){const d=audDur(au);if(t>=au.start&&t<au.start+d){used.add(au.src);drive(media[au.src],au.in+(t-au.start),1,au.vol*fade(t,au.start,d,au.fadeIn,au.fadeOut),true)}}
+  setGain(m,!playing?vol:(scrub||rate>4?0:vol));
+  if(scrub){if(!el.paused)el.pause();if(Math.abs(el.currentTime-want)>.02&&!el.seeking)el.currentTime=want;return}
+  const base=Math.round(rate*100)/100;
+  if(role==='mclk'){if(Math.abs(el.playbackRate-base)>.01)el.playbackRate=base;
+    if(el.paused){if(Math.abs(el.currentTime-want)>.08&&!el.seeking)el.currentTime=want;el.play().catch(()=>{})}
+    else if(Math.abs(el.currentTime-want)>.8&&!el.seeking)el.currentTime=want;   // только если сильно ушло (перемотка пользователем)
+    return}
+  const diff=el.currentTime-want;
+  if(el.paused){if(Math.abs(diff)>.08&&!el.seeking)el.currentTime=want;el.playbackRate=base;el.play().catch(()=>{});return}
+  if(Math.abs(diff)>.7){if(!el.seeking)el.currentTime=want;return}
+  const r=Math.abs(diff)<.04?base:Math.max(.0625,base*(1-Math.max(-.1,Math.min(.1,diff*.6))));if(Math.abs(el.playbackRate-r)>.015)el.playbackRate=r}
+function sync(){const t=curT(),used=new Set(),q=seq();
+  const a=q.find(o=>t>=o.start&&t<o.end);mclk=null;
+  if(a){const c=a.c,r=t-a.start,m=media[c.src];used.add(c.src);const simple=m?.kind==='video'&&!c.hold&&!c.curve&&(!c.preset||c.preset==='DIRECT');
+    if(simple&&playing)mclk={m,c,start:a.start};
+    drive(m,srcAt(c,r),c.hold?0:rateAt(c,r),(S.muteMain?0:c.vol)*fade(t,a.start,a.end-a.start,c.fadeIn,c.fadeOut),true,simple?'mclk':'slave');
+    // заранее ставим следующий клип на первый кадр, чтобы на стыке не было паузы
+    const nx=q[q.indexOf(a)+1];if(playing&&nx&&nx.start-t<.8){const nm=media[nx.c.src];if(nm?.kind==='video'&&nm!==m&&nm.el.paused&&!nm.el.seeking){const w=srcAt(nx.c,0);if(Math.abs(nm.el.currentTime-w)>.05)nm.el.currentTime=w}used.add(nx.c.src)}}
+  for(const o of S.ov){if(o.kind!=='video')continue;const d=ovDur(o),r=t-o.start;if(r>=0&&r<d){used.add(o.src);drive(media[o.src],srcAt(o,r),rateAt(o,r),o.vol,true,'slave')}}
+  for(const au of S.audios){const d=audDur(au);if(t>=au.start&&t<au.start+d){used.add(au.src);drive(media[au.src],au.in+(t-au.start),1,au.vol*fade(t,au.start,d,au.fadeIn,au.fadeOut),true,'slave')}}
   for(const id in media)if(!used.has(id))drive(media[id],0,1,0,false)}
 
 /* ================= Отрисовка кадра ================= */
