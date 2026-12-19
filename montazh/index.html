@@ -93,6 +93,7 @@ body.fs #app{background:#000}body.fs #stage{padding:0}body.fs #glc,body.fs #cv{b
 .allb:active{background:var(--sel);color:var(--selink)}
 .sublab .allb{margin-left:6px;vertical-align:middle}
 .linkrow{margin:-4px 0 6px}
+.mute{z-index:4;background:#161819d9;border-radius:20px}
 </style>
 </head>
 <body>
@@ -683,8 +684,13 @@ function loadFile(f){return new Promise(res=>{
 /** Копия видео для второго слоя: свой элемент, чтобы два слоя могли играть одновременно. */
 function cloneMedia(id){const m=media[id];if(!m||m.kind==='image')return id;const nidm=nid('m'),el=makeEl(m.kind==='audio'?'audio':'video',m.url);
   media[nidm]={...m,el,gain:null,base:m.base||id};route(media[nidm]);return nidm}
-function makeThumb(m){const el=m.el;const go=()=>{try{const c=document.createElement('canvas');c.width=96;c.height=Math.round(96*el.videoHeight/el.videoWidth)||54;c.getContext('2d').drawImage(el,0,0,c.width,c.height);m.thumb=c.toDataURL('image/jpeg',.7);renderTL()}catch(e){}};
-  el.addEventListener('seeked',go,{once:true});el.currentTime=Math.min(.1,m.dur/2)}
+/* Миниатюра клипа. iPhone после перемотки ещё не декодировал кадр — ждём реальный кадр (rVFC) и повторяем, пока миниатюра не перестанет быть чёрной. */
+function makeThumb(m,tries=0){const el=document.createElement('video');el.muted=true;el.playsInline=true;el.setAttribute('playsinline','');el.preload='auto';el.src=m.url;
+  const shot=()=>{try{const c=document.createElement('canvas');c.width=96;c.height=Math.round(96*el.videoHeight/el.videoWidth)||54;const g=c.getContext('2d');g.drawImage(el,0,0,c.width,c.height);
+      if(typeof frameIsBlack==='function'&&frameIsBlack(el)&&tries<3){el.removeAttribute('src');el.load();setTimeout(()=>makeThumb(m,tries+1),400);return}
+      m.thumb=c.toDataURL('image/jpeg',.7);renderTL()}catch(e){}el.pause();el.removeAttribute('src');el.load()};
+  const go=()=>{if('requestVideoFrameCallback' in el){let done=false;el.requestVideoFrameCallback(()=>{done=true;shot()});el.play().then(()=>setTimeout(()=>el.pause(),60)).catch(()=>{});setTimeout(()=>{if(!done)shot()},1200)}else setTimeout(shot,150)};
+  el.addEventListener('loadeddata',()=>{el.addEventListener('seeked',go,{once:true});el.currentTime=Math.min(.1+tries*.4,(el.duration||1)/2)},{once:true});hid.appendChild(el);setTimeout(()=>el.remove(),8000)}
 async function peaks(m,file){try{ensureAudio();const buf=await (actx||new AudioContext()).decodeAudioData(await file.arrayBuffer());m.buf=buf;const ch=buf.getChannelData(0),n=600,step=Math.floor(ch.length/n),p=[];for(let i=0;i<n;i++){let mx=0;for(let j=i*step;j<(i+1)*step;j+=16)mx=Math.max(mx,Math.abs(ch[j]));p.push(mx)}m.peaks=p;renderTL()}catch(e){}}
 async function pickFiles(input){const fs=[...input.files];input.value='';if(!fs.length)return[];toast('Загружаю…');const ids=[];for(const f of fs){const id=await loadFile(f);if(id)ids.push(id)}return ids}
 $('fMedia').onchange=async e=>{const ids=await pickFiles(e.target);if(!ids.length)return;
@@ -773,7 +779,8 @@ function drawMainTo(g,W,H,t,stab=true){const a=seq().find(o=>t>=o.start&&t<o.end
   g.save();g.globalAlpha=fade(t,a.start,a.end-a.start,c.fadeIn,c.fadeOut);g.translate(W/2,H/2);
   if(stab&&c.stab?.pts?.length){const s=stabAt(c,t-a.start);g.scale(s.z,s.z);g.translate(s.dx*W,s.dy*H)}
   g.scale(c.flipH?-1:1,c.flipV?-1:1);drawSrc(m,c.crop,-dw/2,-dh/2,dw,dh,g);g.restore();return a}
-function draw(){const t=curT(),W=cv.width,H=cv.height;if(S.clips.length&&S.ratio==='orig'&&!exporting){const [w,h]=previewDims();if(w!==cv.width||h!==cv.height)setRatio()}
+function draw(){const t0=curT(),tot=total(),t=!exporting&&tot>0&&t0>=tot-1e-4?Math.max(0,tot-1/60):t0,W=cv.width,H=cv.height;  // в самом конце показываем последний кадр, а не чёрный экран
+if(S.clips.length&&S.ratio==='orig'&&!exporting){const [w,h]=previewDims();if(w!==cv.width||h!==cv.height)setRatio()}
   if(GL.on){GL.begin(cv.width,cv.height);{const bg=previewBg(cv.width,cv.height);if(bg){if(!bgCache.t)bgCache.t=GL.canvasTex(bg);GL.layer({tex:bgCache.t,M:[1,0,0,1,0,0],x:0,y:0,w:cv.width,h:cv.height,uv:[0,0,1,1],a:1})}}drawMainGL(t);boxes=[];for(const o of [...S.ov].sort((p,q)=>q.row-p.row)){if(t<o.start||t>=o.start+ovDur(o))continue;if(o.kind==='text')drawText(o,t);else if(o.kind==='shape')drawShape(o,t);else if(o.kind==='txm')drawTXM(o,t);else drawMedia(o,t)}GL.end();ctx.clearRect(0,0,cv.width,cv.height)}
   else{ctx.fillStyle='#000';ctx.fillRect(0,0,W,H);{const bg=previewBg(W,H);if(bg)ctx.drawImage(bg,0,0)}
     drawMainTo(ctx,W,H,t);boxes=[];
@@ -1225,7 +1232,8 @@ function updTime(){const a=tc(T),b=tc(total()),k=a+'|'+b;if(k===lastTc)return;la
 const RULER=22,OROW=40,MAIN=42,AROW=32,GAP=6; // MAIN=42dp — высота основной дорожки из APK (c50: height 42dp, "main-clips-timeline")
 function lay(){const orr=Math.max(1,...S.ov.map(t=>t.row+1)),ar=Math.max(S.audios.length?1:0,...S.audios.map(a=>a.row+1));const mTop=RULER+8,oTop=mTop+MAIN+4,aTop=oTop+orr*(OROW+4)+2;return{oTop,or:orr,mTop,aTop,ar,h:aTop+ar*(AROW+4)+8}}
 const tlX=t=>t*pps;
-function placeTrack(){tk.style.transform=`translateX(${tl.clientWidth/2-T*pps}px)`;const s=$('snap');if(snap.ind!=null&&drag){s.style.display='block';s.style.left=(tl.clientWidth/2+(snap.ind-T)*pps-1)+'px'}else s.style.display='none'}
+function placeTrack(){const off=tl.clientWidth/2-T*pps;tk.style.transform=`translateX(${off}px)`;const mb=tk.querySelector('.mute');if(mb)mb.style.left=Math.max(-46,4-off)+'px';  // кнопка звука прилипает к левому краю, как в APK
+const s=$('snap');if(snap.ind!=null&&drag){s.style.display='block';s.style.left=(tl.clientWidth/2+(snap.ind-T)*pps-1)+'px'}else s.style.display='none'}
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const kfMarks=(o,d)=>(o.kf||[]).map(k=>`<b class="kd" style="left:${k.t*pps}px"></b>`).join('');
 function markVSel(){cv.classList.toggle('vsel',sel?.type==='v')}
