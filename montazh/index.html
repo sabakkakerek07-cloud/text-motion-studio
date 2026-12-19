@@ -1068,12 +1068,23 @@ const txmMctx=document.createElement('canvas').getContext('2d');
 const txmEnv=TXI?{logicalW:TXI.LOGICAL_W,logicalH:640,pixelScale:1,ctx:null,cache:new TXCache((matchMedia('(pointer:coarse)').matches?24:96)<<20),
   measure(f,ch){if(txmMctx.font!==f)txmMctx.font=f;return txmMctx.measureText(ch).width}}:null;
 /** «Контекст» с API canvas, который вместо рисования кладёт спрайты букв в GL-кадр. */
+/* Точная рамка: внутренние углы каждой нарисованной буквы (без запаса под тень/свечение) — с учётом наклона, «стены», дуги, полёта */
+const txmBB={on:false,pts:[],pad:0,size:0,add(M,x,y,w,h){if(!this.on)return;const ix=Math.max(1,w/2-this.pad-this.size*.25),iy=Math.max(1,h/2-this.pad-this.size*.3),cx=x+w/2,cy=y+h/2;
+  for(const [u,v] of [[cx-ix,cy-iy],[cx+ix,cy-iy],[cx-ix,cy+iy],[cx+ix,cy+iy]])this.pts.push(M[0]*u+M[2]*v+M[4],M[1]*u+M[3]*v+M[5])}};
+const txmPad=l=>Math.ceil(Math.max(5,l.stroke*2,l.glow?l.glowBlur*2:0,l.shadow?l.shadowBlur*2+Math.max(Math.abs(l.sx),Math.abs(l.sy)):0));
+const txmMeasure={M:[1,0,0,1,0,0],st:[],globalAlpha:1,save(){this.st.push(this.M)},restore(){this.M=this.st.pop()||this.M},
+  translate(a,b){this.M=mTr(this.M,a,b)},rotate(a){this.M=mRot(this.M,a)},scale(a,b){this.M=mScale(this.M,a,b)},
+  transform(a,b,c,d,e,f){const M=this.M;this.M=[M[0]*a+M[2]*b,M[1]*a+M[3]*b,M[0]*c+M[2]*d,M[1]*c+M[3]*d,M[0]*e+M[2]*f+M[4],M[1]*e+M[3]*f+M[5]]},
+  setTransform(a,b,c,d,e,f){this.M=[a,b,c,d,e,f]},drawImage(img,x,y,w,h){txmBB.add(this.M,x,y,w,h)}};
+function txmFitBox(box,pts){if(pts.length<8)return false;const a=-box.rot*Math.PI/180,ca=Math.cos(a),sa=Math.sin(a);let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+  for(let i=0;i<pts.length;i+=2){const u=pts[i]*ca-pts[i+1]*sa,v=pts[i]*sa+pts[i+1]*ca;x0=Math.min(x0,u);x1=Math.max(x1,u);y0=Math.min(y0,v);y1=Math.max(y1,v)}
+  const pad=6,mu=(x0+x1)/2,mv=(y0+y1)/2;box.w=x1-x0+pad*2;box.h=y1-y0+pad*2;box.cx=mu*ca+mv*sa;box.cy=-mu*sa+mv*ca;return true}
 const txmGL={M:[1,0,0,1,0,0],st:[],globalAlpha:1,a0:1,mode:0,sx:0,sy:0,n:0,
   save(){this.st.push([this.M,this.globalAlpha])},restore(){const s=this.st.pop();if(s){this.M=s[0];this.globalAlpha=s[1]}},
   translate(x,y){this.M=mTr(this.M,x,y)},rotate(a){this.M=mRot(this.M,a)},scale(x,y){this.M=mScale(this.M,x,y)},
   transform(a,b,c,d,e,f){const M=this.M;this.M=[M[0]*a+M[2]*b,M[1]*a+M[3]*b,M[0]*c+M[2]*d,M[1]*c+M[3]*d,M[0]*e+M[2]*f+M[4],M[1]*e+M[3]*f+M[5]]},
   setTransform(a,b,c,d,e,f){this.M=[a,b,c,d,e,f]},
-  drawImage(img,x,y,w,h){const a=this.globalAlpha*this.a0;if(a<=0.002)return;let tex=img._gt;if(!tex){tex=img._gt=GL.canvasTex(img);img.width=img.height=1}  // пиксели уже в GPU — память canvas освобождаем (важно для iPhone)
+  drawImage(img,x,y,w,h){const a=this.globalAlpha*this.a0;if(a<=0.002)return;if(a>.15)txmBB.add(this.M,x,y,w,h);let tex=img._gt;if(!tex){tex=img._gt=GL.canvasTex(img);img.width=img.height=1}  // пиксели уже в GPU — память canvas освобождаем (важно для iPhone)
     GL.layer({tex,M:this.M,x,y,w,h,uv:[0,0,1,1],a,mode:this.mode})}};
 /** Настройки движка на кадр t: o.txm + рамка редактора (tf/ключевые кадры). */
 function txmLayer(o,t){const v=valAt(o,t),k=v.scale/100,x=o.txm;
@@ -1085,8 +1096,14 @@ function drawTXM(o,t){if(!txmOK())return;const W=cv.width,H=cv.height,l=txmLayer
   // рамка едет вместе со словом во время прилёта (та же формула, что в drawLayer движка)
   let fx=0,fy=0;const age=t-o.start;if(l.preset==='fly'&&age>=0){const d=(0.46/Math.pow(2.75,0.35)+0.04)/l.speed,z=Math.max(0,Math.min(1,(age-0.06)/d)),p=TXI.curveAt(l.curve,z)[0],fl=(1-p)*110*l.distance/100,D=TXI.DIRS[l.dir]||TXI.DIRS.right;fx=D[0]*fl*k;fy=D[1]*fl*k}
   const box={id:o.id,cx:l.x/100*W+fx,cy:l.y/100*H+fy,w:b.w*k*l.scaleX/100,h:b.h*k*l.scaleY/100,rot:l.rotation};boxes.push(box);
-  if(GL.on){txmGL.M=[k,0,0,k,0,0];txmGL.st=[];txmGL.globalAlpha=1;txmGL.a0=1;txmGL.mode=BMODE[o.blend]||0;txmEnv.ctx=txmGL;TXI.drawLayer(txmEnv,l,t-o.start,false);
-return}
+  txmBB.pad=txmPad(l);txmBB.size=lay.size;
+  const still=()=>{txmBB.on=true;txmBB.pts=[];txmMeasure.M=[k,0,0,k,0,0];txmMeasure.st=[];txmEnv.ctx=txmMeasure;TXI.drawLayer(txmEnv,{...l,start:0,end:0},1,false);txmBB.on=false;
+    const p=txmBB.pts;for(let i=0;i<p.length;i+=2){p[i]+=fx;p[i+1]+=fy}txmFitBox(box,p)};
+  if(GL.on){txmGL.M=[k,0,0,k,0,0];txmGL.st=[];txmGL.globalAlpha=1;txmGL.a0=1;txmGL.mode=BMODE[o.blend]||0;txmEnv.ctx=txmGL;
+    txmBB.on=true;txmBB.pts=[];TXI.drawLayer(txmEnv,l,t-o.start,false);txmBB.on=false;
+    // буквы видны — рамка по ним (едет вместе с полётом); ещё не видны — по итоговому положению
+    if(!txmFitBox(box,txmBB.pts))still();return}
+  still();
   ctx.save();ctx.setTransform(k,0,0,k,0,0);ctx.globalAlpha=1;ctx.globalCompositeOperation=BLEND[o.blend]||'source-over';txmEnv.ctx=ctx;TXI.drawLayer(txmEnv,l,t-o.start,false);ctx.restore()}
 /* шрифты: Arial + шрифты редактора (Google Fonts) */
 const txmFonts=()=>[['Arial','Arial',''],...A.fonts.map(f=>[f.family,f.name||f.family,f.id])];
