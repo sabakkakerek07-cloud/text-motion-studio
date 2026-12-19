@@ -88,6 +88,11 @@ body.fs #app{background:#000}body.fs #stage{padding:0}body.fs #glc,body.fs #cv{b
 .hrow .chip{height:32px;padding:0 12px;font-size:13px;border-radius:8px}
 .sublab{font-size:13px;color:var(--mute);margin:8px 0 2px}
 .crow{display:flex;align-items:center;justify-content:space-between;margin:6px 0;font-size:13px;color:var(--mute)}
+.srow div i,.crow i{display:flex;align-items:center;gap:8px;font-style:normal}
+.allb{height:22px;padding:0 7px;border-radius:11px;background:var(--chip);color:var(--mute);font:500 11px/22px Roboto,system-ui,sans-serif;white-space:nowrap}
+.allb:active{background:var(--sel);color:var(--selink)}
+.sublab .allb{margin-left:6px;vertical-align:middle}
+.linkrow{margin:-4px 0 6px}
 </style>
 </head>
 <body>
@@ -1086,6 +1091,16 @@ function txmApply(o,name){const d=txmTplData(name);if(!d)return;const r=txmFrom(
 function newTXM(){const name=txmDefName(),d=name&&txmTplData(name);const r=d?txmFrom(d,null):txmFrom({__builtin:1},null);
   return{id:nid('o'),kind:'txm',txm:r.txm,tplName:name||'',start:T,dur:r.dur||3,row:0,tf:r.tf,opacity:1,blend:'NORMAL',flipH:false,flipV:false,kf:[]}}
 
+/* ---------- «Применить ко всем» по одному параметру ---------- */
+let txmLink=false;   // режим «Менять у всех»: любое изменение одного параметра сразу уходит во все Text Motion
+const TXM_LAB={color:'Цвет текста',glowColor:'Цвет свечения',shadowColor:'Цвет тени',strokeColor:'Цвет обводки',fit:'Уменьшать',autoLetters:'Авто-отскок',
+  weight:'Жирность',path:'Контур',preset:'Тип появления',dir:'Направление',font:'Шрифт',curve:'Кривая прилёта'};
+function txmParamTo(o,k,list){let n=0;for(const q of list||S.ov)if(q.kind==='txm'&&q!==o){
+    if(k==='x'||k==='y')q.tf[k]=o.tf[k];else if(k==='font'){q.txm.font=o.txm.font;q.txm.fid=o.txm.fid}else if(k==='curve')q.txm.curve=JSON.parse(JSON.stringify(o.txm.curve));else q.txm[k]=o.txm[k];
+    q.tplName='';n++}return n}
+const txmLabel=k=>TXM_LAB[k]||TXK.RANGES[k]?.[3]||k;
+const allBtn=k=>`<button class="allb" data-all="${k}" title="Применить «${esc(txmLabel(k))}» ко всем Text Motion">⇉ всем</button>`;
+
 /* ---------- окно настроек ---------- */
 const TXM_TABS=[['text','Текст'],['look','Вид'],['form','Форма'],['path','Контур'],['fx','Эффекты'],['anim','Анимация']];
 const TXM_GROUPS={look:['size','spacing','opacity'],form:['x','y','rotation','skewX','skewY','scaleX','scaleY','rx','ry','perspective'],
@@ -1098,9 +1113,9 @@ const txmFmt=(k,v)=>{const st=TXK.RANGES[k]?.[2]||1;return st<1?(+v).toFixed(st<
 let txmTab='text';
 function txmSheet(tab){const o=find(sel);if(!o||o.kind!=='txm'||!txmOK())return;if(tab)txmTab=tab;const x=o.txm,u=txmUserTpl(),def=txmDefName();
   const val=k=>k==='x'?o.tf.x*100:k==='y'?o.tf.y*100:x[k];
-  const sl=k=>{const r=TXK.RANGES[k],v=val(k);return`<div class="srow"><div><span>${esc(r[3])}</span><output id="tx_${k}o">${txmFmt(k,v)}</output></div><input type="range" id="tx_${k}" min="${r[0]}" max="${r[1]}" step="${r[2]}" value="${v}"></div>`};
-  const col=(k,lab)=>`<div class="crow"><span>${lab}</span><input type="color" id="tx_${k}" value="${x[k]}" class="txcol"></div>`;
-  const tog=(k,lab)=>`<div class="crow"><span>${lab}</span><button class="chip${x[k]?' on':''}" id="tx_${k}" style="height:30px;padding:0 12px;font-size:13px">${x[k]?'Вкл':'Выкл'}</button></div>`;
+  const sl=k=>{const r=TXK.RANGES[k],v=val(k);return`<div class="srow"><div><span>${esc(r[3])}</span><i>${allBtn(k)}<output id="tx_${k}o">${txmFmt(k,v)}</output></i></div><input type="range" id="tx_${k}" min="${r[0]}" max="${r[1]}" step="${r[2]}" value="${v}"></div>`};
+  const col=(k,lab)=>`<div class="crow"><span>${lab}</span><i>${allBtn(k)}<input type="color" id="tx_${k}" value="${x[k]}" class="txcol"></i></div>`;
+  const tog=(k,lab)=>`<div class="crow"><span>${lab}</span><i>${allBtn(k)}<button class="chip${x[k]?' on':''}" id="tx_${k}" style="height:30px;padding:0 12px;font-size:13px">${x[k]?'Вкл':'Выкл'}</button></i></div>`;
   const sel_=(k,map)=>`<div class="hrow" id="tx_${k}">${Object.entries(map).map(([v,l])=>`<button class="chip${x[k]===v?' on':''}" data-v="${v}">${esc(l)}</button>`).join('')}</div>`;
   const tpls=[...Object.keys(TXK.TEMPLATES).map(n=>[n,0]),...Object.keys(u).map(n=>[n,1])];
   let body='';
@@ -1108,24 +1123,27 @@ function txmSheet(tab){const o=find(sel);if(!o||o.kind!=='txm'||!txmOK())return;
     <div class="sublab">Шаблоны</div>
     <div class="hrow" id="txtpl">${tpls.map(([n,mine])=>`<button class="chip${o.tplName===n?' on':''}" data-v="${esc(n)}">${n===def?'★ ':''}${esc(n)}${mine?' <b data-del="'+esc(n)+'">×</b>':''}</button>`).join('')}</div>
     <div class="hrow"><button class="chip" id="txsave">${ic('add')} Сохранить шаблон</button><button class="chip" id="txdef">★ Для новых</button><button class="chip" id="txall">Ко всем Text Motion</button><button class="chip" id="txexp">Экспорт</button><button class="chip" id="tximp">Импорт</button><input type="file" id="tximpf" accept=".json,application/json" hidden></div>`;
-  else if(txmTab==='look')body=`<div class="sublab">Шрифт</div><div class="hrow"><button class="chip" id="txfup">${ic('add')} Свой шрифт</button><input type="file" id="txfupf" accept=".ttf,.otf,.woff,.woff2,font/*" hidden></div><div class="hrow" id="tx_font">${txmFonts().map(([fam,lab,id])=>`<button class="chip${x.font===fam?' on':''}" data-v="${esc(fam)}" data-id="${esc(id)}" style="font-family:'${esc(fam)}'">${esc(lab)}</button>`).join('')}</div>
-    <div class="sublab">Жирность</div>${sel_('weight',{400:'400',500:'500',600:'600',700:'700',800:'800',900:'900'})}
+  else if(txmTab==='look')body=`<div class="sublab">Шрифт ${allBtn('font')}</div><div class="hrow"><button class="chip" id="txfup">${ic('add')} Свой шрифт</button><input type="file" id="txfupf" accept=".ttf,.otf,.woff,.woff2,font/*" hidden></div><div class="hrow" id="tx_font">${txmFonts().map(([fam,lab,id])=>`<button class="chip${x.font===fam?' on':''}" data-v="${esc(fam)}" data-id="${esc(id)}" style="font-family:'${esc(fam)}'">${esc(lab)}</button>`).join('')}</div>
+    <div class="sublab">Жирность ${allBtn('weight')}</div>${sel_('weight',{400:'400',500:'500',600:'600',700:'700',800:'800',900:'900'})}
     ${col('color','Цвет текста')}${TXM_GROUPS.look.map(sl).join('')}${tog('fit','Уменьшать, если не помещается')}`;
   else if(txmTab==='form')body=TXM_GROUPS.form.map(sl).join('');
-  else if(txmTab==='path')body=`${sel_('path',TXM_PATH)}${TXM_GROUPS.path.map(sl).join('')}`;
+  else if(txmTab==='path')body=`<div class="sublab">Форма контура ${allBtn('path')}</div>${sel_('path',TXM_PATH)}${TXM_GROUPS.path.map(sl).join('')}`;
   else if(txmTab==='fx')body=`${col('glowColor','Цвет свечения')}${sl('glow')}${sl('glowBlur')}${col('shadowColor','Цвет тени')}${['shadow','sx','sy','shadowBlur'].map(sl).join('')}${col('strokeColor','Цвет обводки')}${sl('stroke')}`;
-  else body=`<div class="sublab">Тип появления</div>${sel_('preset',TXM_PRESET)}<div class="sublab">Откуда прилетает</div>${sel_('dir',TXM_DIR)}
+  else body=`<div class="sublab">Тип появления ${allBtn('preset')}</div>${sel_('preset',TXM_PRESET)}<div class="sublab">Откуда прилетает ${allBtn('dir')}</div>${sel_('dir',TXM_DIR)}
     ${TXM_GROUPS.anim.map(sl).join('')}${tog('autoLetters','Авто-отскок для длинных слов')}
-    <div class="crow"><span>Кривая прилёта слова</span><button class="chip" id="txcr0" style="height:30px;padding:0 12px;font-size:13px">${L_('reset')}</button></div><canvas id="txcrv" class="txcrv"></canvas>`;
-  openSheet(`<h3>Text Motion<button>${L_('done')}</button></h3><div class="tabs" id="txtab">${TXM_TABS.map(([k,l])=>`<button class="tab${txmTab===k?' on':''}" data-v="${k}">${l}</button>`).join('')}</div>${body}`);
+    <div class="crow"><span>Кривая прилёта слова</span><i>${allBtn('curve')}<button class="chip" id="txcr0" style="height:30px;padding:0 12px;font-size:13px">${L_('reset')}</button></i></div><canvas id="txcrv" class="txcrv"></canvas>`;
+  openSheet(`<h3>Text Motion<button>${L_('done')}</button></h3><div class="tabs" id="txtab">${TXM_TABS.map(([k,l])=>`<button class="tab${txmTab===k?' on':''}" data-v="${k}">${l}</button>`).join('')}</div><div class="crow linkrow"><span>Менять у всех Text Motion сразу</span><button class="chip${txmLink?' on':''}" id="txlink" style="height:30px;padding:0 12px;font-size:13px">${txmLink?'Вкл':'Выкл'}</button></div>${body}`);
   const redraw=()=>{renderTL();if(!playing)draw()};
-  const setX=(k,v)=>{o.txm[k]=v;o.tplName='';redraw()};
+  const sync=k=>{if(txmLink)txmParamTo(o,k)};
+  const setX=(k,v)=>{o.txm[k]=v;o.tplName='';sync(k);redraw()};
   pick('txtab',v=>txmSheet(v));
-  for(const k of Object.keys(TXK.RANGES))bindRange('tx_'+k,v=>{if(k==='x')o.tf.x=v/100;else if(k==='y')o.tf.y=v/100;else o.txm[k]=v;o.tplName='';redraw()},v=>txmFmt(k,v));
+  $('txlink').onclick=()=>{txmLink=!txmLink;toast(txmLink?'Теперь каждое изменение применяется ко всем Text Motion':'Изменения снова только у этого слоя');txmSheet()};
+  sh.querySelectorAll('[data-all]').forEach(b=>b.onclick=e=>{e.stopPropagation();e.preventDefault();const k=b.dataset.all,n=txmParamTo(o,k);redraw();toast(n?`«${txmLabel(k)}» применено к ${n} Text Motion`:'Других Text Motion в проекте нет')});
+  for(const k of Object.keys(TXK.RANGES))bindRange('tx_'+k,v=>{if(k==='x')o.tf.x=v/100;else if(k==='y')o.tf.y=v/100;else o.txm[k]=v;o.tplName='';sync(k);redraw()},v=>txmFmt(k,v));
   for(const k of TXK.COLORS){const el=$('tx_'+k);if(el)el.oninput=e=>setX(k,e.target.value)}
   for(const k of ['fit','autoLetters']){const el=$('tx_'+k);if(el)el.onclick=()=>{setX(k,!o.txm[k]);txmSheet()}}
   for(const k of ['weight','path','preset','dir'])pick('tx_'+k,v=>setX(k,v));
-  pick('tx_font',(v,b)=>{o.txm.font=v;o.txm.fid=b.dataset.id||'';if(o.txm.fid)ensureFont(o.txm.fid,+o.txm.weight||700);o.tplName='';redraw()});
+  pick('tx_font',(v,b)=>{o.txm.font=v;o.txm.fid=b.dataset.id||'';if(o.txm.fid)ensureFont(o.txm.fid,+o.txm.weight||700);o.tplName='';sync('font');redraw()});
   if($('txfup')){$('txfup').onclick=()=>$('txfupf').click();$('txfupf').onchange=async e=>{const f=e.target.files[0];if(!f)return;const id=await addUserFont(f);if(id){const q=A.fonts.find(z=>z.id===id);o.txm.font=q.family;o.txm.fid=id;redraw();txmSheet()}}}
   const ta=$('tx_text');if(ta){ta.oninput=()=>{o.txm.text=ta.value.slice(0,250);redraw()};ta.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();ta.blur()}}}
   if(txmTab==='text'){
@@ -1152,9 +1170,9 @@ function txmCurve(o,redraw){const c=$('txcrv');if(!c)return;const dpr=devicePixe
     P.forEach((p,i)=>{g.fillStyle=i===0||i===5?'rgba(230,224,233,.5)':'#fff';g.beginPath();g.arc(X(p),Y(p),(i===0||i===5?4:7)*dpr,0,7);g.fill()})};
   let dragI=-1;const pt=e=>{const r=c.getBoundingClientRect();return[(e.clientX-r.left)*dpr,(e.clientY-r.top)*dpr]};
   c.onpointerdown=e=>{const [px,py]=pt(e),P=o.txm.curve;let best=-1,bd=30*dpr;for(let i=1;i<5;i++){const d=Math.hypot(X(P[i])-px,Y(P[i])-py);if(d<bd){bd=d;best=i}}dragI=best;if(best>0)c.setPointerCapture(e.pointerId)};
-  c.onpointermove=e=>{if(dragI<1)return;const [px,py]=pt(e),P=o.txm.curve.map(p=>[...p]);P[dragI]=[Math.max(0,Math.min(1,(px-pad)/W)),Math.max(-y0,Math.min(1.3,(pad+H-py)/H*(1.3+y0)-y0))];o.txm.curve=P;o.tplName='';paint();redraw()};
+  c.onpointermove=e=>{if(dragI<1)return;const [px,py]=pt(e),P=o.txm.curve.map(p=>[...p]);P[dragI]=[Math.max(0,Math.min(1,(px-pad)/W)),Math.max(-y0,Math.min(1.3,(pad+H-py)/H*(1.3+y0)-y0))];o.txm.curve=P;o.tplName='';if(txmLink)txmParamTo(o,'curve');paint();redraw()};
   c.onpointerup=c.onpointercancel=()=>dragI=-1;
-  $('txcr0').onclick=()=>{o.txm.curve=JSON.parse(JSON.stringify(TXI.FINAL_CURVE));o.tplName='';paint();redraw()};paint()}
+  $('txcr0').onclick=()=>{o.txm.curve=JSON.parse(JSON.stringify(TXI.FINAL_CURVE));o.tplName='';if(txmLink)txmParamTo(o,'curve');paint();redraw()};paint()}
 
 
 const sprites=new Map();
