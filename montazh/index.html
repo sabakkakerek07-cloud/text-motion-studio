@@ -307,21 +307,23 @@ const savePx=()=>{try{localStorage.setItem('tk-proxy',JSON.stringify({on:PX.on,r
 const pxRes=()=>PX.res||720;           // «Авто» — 720p
 const pxCanRT=()=>!!(window.MediaRecorder&&HTMLCanvasElement.prototype.captureStream);
 const pxCan=()=>typeof VideoDecoder!=='undefined'&&typeof VideoEncoder!=='undefined'&&typeof MP4Box!=='undefined'&&typeof Mp4Muxer!=='undefined';
-function pxKey(m){const f=m?.file;return f?[f.name,f.size,f.lastModified,pxRes(),PREV.fps||0].join('|'):null}
+function pxKey(m){const f=m?.file;return f?['v2',f.name,f.size,f.lastModified,pxRes(),PREV.fps||0].join('|'):null}
 const baseM=id=>media[media[id]?.base||id];
 function pxEligible(m){const w=m?.w||m?.el?.videoWidth,h=m?.h||m?.el?.videoHeight;return m?.kind==='video'&&m.file&&m.checked&&!m.converting&&m.el?.videoWidth&&w&&Math.min(w,h)>=pxRes()}
 /** Новые видео → ищем готовый прокси в кэше, иначе ставим в очередь (как ProxyRequest.isAutomatic в APK). */
-async function pxScan(){if(!pxCan()&&!pxCanRT())return;for(const id in media){const m=media[id];if(m.base||m.kind!=='video'||!m.file||!m.checked||m.converting)continue;const k=pxKey(m);if(!k||PX.items[k])continue;
+async function pxScan(){if(!pxCan())return;for(const id in media){const m=media[id];if(m.base||m.kind!=='video'||!m.file||!m.checked||m.converting)continue;const k=pxKey(m);if(!k||PX.items[k])continue;
     const it=PX.items[k]={key:k,id,st:'none',p:0,name:m.name,url:null,size:0};
     const b=await pxLoad(k);if(b){it.url=URL.createObjectURL(b);it.size=b.size;it.st='ready';pxApply();pxRefresh();continue}
     if(PX.on&&pxEligible(m)){it.st='queued';PX.queue.push(it)}}
   pxPump()}
 setInterval(()=>{if(!exporting)pxScan()},1500);
+/* старые прокси (сделанные записью в реальном времени) удаляем из кэша */
+setTimeout(()=>{try{const q=db?.transaction('proxies','readwrite').objectStore('proxies').openCursor();if(q)q.onsuccess=()=>{const c=q.result;if(!c)return;if(!String(c.key).startsWith('v2|'))c.delete();c.continue()}}catch(e){}},4000);
 setInterval(()=>{if(PX.hold&&!exporting)pxHold(false)},300);
 async function pxPump(){if(PX.busy)return;const it=PX.queue.shift();if(!it)return;PX.busy=true;
   try{if(it.st==='queued'){const m=media[it.id];if(m){
-      if(!pxCan())await pxGenRT(it,m);
-      else try{await pxGen(it,m)}catch(e){if(it.cancel)throw e;console.warn('proxy webcodecs',e);it.err1=String(e.message||e);await pxGenRT(it,m)}}}}
+      // только точный путь (покадровый, WebCodecs). Запись в реальном времени давала рывки и рассинхрон звука — её больше не используем.
+      if(!pxCan())throw new Error('браузер не умеет WebCodecs');await pxGen(it,m)}}}
   catch(e){console.warn('proxy',e);if(it.st!=='none')it.st=it.cancel?'none':'failed';it.err=String(e.message||e)+(it.err1&&it.err1!==String(e.message||e)?' / '+it.err1:'')}
   finally{PX.busy=false;it.cancel=false;pxRefresh();pxPump()}}
 /** Подменяем видео-элементы на прокси (или обратно). Время, громкость, звук — общие. */
@@ -448,7 +450,7 @@ function viewSheet(){const chip=(id,v,lab,on)=>`<button class="chip${on?' on':''
     if(a==='px-cancel'){if(it.st==='queued'){PX.queue=PX.queue.filter(q=>q!==it);it.st='none'}else it.cancel=true}
     else if(a==='px-off'){it.st='off';pxApply()}
     else if(a==='px-on'){it.st=it.url?'ready':'none';pxApply()}
-    else if(a==='px-gen'){if(!pxCan()&&!pxCanRT())return toast('Этот браузер не умеет создавать прокси');it.st='queued';PX.queue.push(it);pxPump()}
+    else if(a==='px-gen'){if(!pxCan())return toast('Этот браузер не умеет создавать прокси');it.st='queued';PX.queue.push(it);pxPump()}
     pxRefresh()}}
 
 /* ================= Видео, которое этот браузер не может показать =================
@@ -663,7 +665,10 @@ let actx=null,master=null;
 function ensureAudio(){if(!actx){try{actx=new (window.AudioContext||window.webkitAudioContext)();master=actx.createGain();master.connect(actx.destination);for(const id in media)route(media[id])}catch(e){}}actx?.resume?.();}
 function route(m){if(!actx||!m.el||m.kind==='image')return;for(const el of [m.el,m.orig,m.pel])if(el)routeEl(m,el)}
 /** Каждый элемент (исходник и прокси) идёт в один и тот же узел громкости слоя. */
-function routeEl(m,el){if(!actx||el._src)return;try{if(!m.gain){m.gain=actx.createGain();m.gain.connect(master)}el._src=actx.createMediaElementSource(el);el._src.connect(m.gain)}catch(e){}}
+/* iPhone/iPad: видео, пропущенное через Web Audio, в Safari играет рывками и уходит от звука (известная особенность WebKit).
+   Поэтому там видео-элементы звучат напрямую; громкость 0 = muted, остальное — как есть (iOS не даёт менять el.volume). */
+const IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+function routeEl(m,el){if(!actx||el._src)return;if(IOS&&el.tagName==='VIDEO')return;try{if(!m.gain){m.gain=actx.createGain();m.gain.connect(master)}el._src=actx.createMediaElementSource(el);el._src.connect(m.gain)}catch(e){}}
 addEventListener('pointerdown',ensureAudio,{once:true,capture:true});
 
 /* ================= Загрузка файлов ================= */
@@ -724,7 +729,7 @@ function vidClock(el,now){if(el._mt!=null&&now-el._mtAt<250)return el._mt+(now-e
 function curT(){if(forcedT!=null)return forcedT;if(!playing)return T;
   const now=performance.now();
   if(gate){const el=mclk?.m.el;
-    const moving=el&&!el.paused&&!el.seeking&&el.readyState>=3&&(el._mt==null?el.currentTime>gateMt+.001:gateMt==null||el._mt>gateMt+.001);
+    const fresh=el&&el._mt!=null&&now-el._mtAt<150,moving=el&&!el.paused&&!el.seeking&&el.readyState>=3&&(fresh?(gateMt==null||el._mt>gateMt+.001):el.currentTime>gateMt+.001);
     if(moving||now>gate){if(moving){playT0=Math.max(mclk.start,mclk.start+(vidClock(el,now)-mclk.c.in)*F(mclk.c))}playN0=now;gate=0;lastT=playT0}
     else return playT0}
   let clock=playT0+(now-playN0)/1000;
@@ -735,7 +740,7 @@ function play(){if(!S.clips.length&&!S.ov.length)return;ensureAudio();if(T>=tota
 function pause(){playing=false;T=curT();mclk=null;gate=0;if(PX.dirty)setTimeout(pxApply,0);for(const id in media){const el=media[id].el;if(el&&el.pause)el.pause()}$('play').innerHTML=ic('play');sync()}
 $('play').onclick=()=>playing?pause():play();
 function fade(t,s,d,fi,fo){let g=1;if(fi>0)g=Math.min(g,(t-s)/fi);if(fo>0)g=Math.min(g,(s+d-t)/fo);return Math.max(0,Math.min(1,g))}
-function setGain(m,v){if(m.gain){if(Math.abs(m.gain.gain.value-v)>.005)m.gain.gain.value=v}else{const x=Math.min(1,v);if(Math.abs(m.el.volume-x)>.005)m.el.volume=x}}
+function setGain(m,v){if(IOS&&m.el?.tagName==='VIDEO'&&!m.el._src){const mu=v<.01;if(m.el.muted!==mu)m.el.muted=mu;return}if(m.gain){if(Math.abs(m.gain.gain.value-v)>.005)m.gain.gain.value=v}else{const x=Math.min(1,v);if(Math.abs(m.el.volume-x)>.005)m.el.volume=x}}
 function drive(m,want,rate,vol,active,role){const el=m?.el;if(!el||m.kind==='image')return;
   if(!active){if(!el.paused)el.pause();return}
   // стоп-кадр, реверс и >16× — покадровая перемотка без звука
@@ -928,7 +933,8 @@ const GL=(()=>{
     mediaTex(m){if(!m._gt)m._gt=newTex();const el=m.el;
       if(m.kind==='image'){if(!m._gu){up(m._gt,el);m._gu=1}}else{
         // при воспроизведении — только по сигналу «новый кадр» (rVFC); иначе — по смене времени
-        const rv=el._mt!=null&&playing&&!exporting,sig=rv?'':el.currentTime+'|'+el.readyState+'|'+el.videoWidth;
+        const rv=el._mt!=null&&playing&&!exporting&&performance.now()-el._mtAt<150,  // rVFC жив — грузим только новые кадры; молчит (бывает на iPhone) — по времени
+          sig=rv?'':el.currentTime+'|'+el.readyState+'|'+el.videoWidth;
         if(el.readyState>=2&&(rv?(el._fresh||m._ge!==el):(sig!==m._gs||m._ge!==el))){try{up(m._gt,el);m._gs=sig;m._ge=el;el._fresh=false}catch(e){}}}return m._gt},
     canvasTex(c){const t=newTex();up(t,c);return t},
     scratch(w,h){if(scr.width!==w||scr.height!==h){scr.width=w;scr.height=h}else sg.clearRect(0,0,w,h);return sg},
