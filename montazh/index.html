@@ -2,7 +2,6 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -139,7 +138,7 @@ body.fs #app{background:#000}body.fs #stage{padding:0}body.fs #glc,body.fs #cv{b
   <div id="ctrl">
     <div class="l"><button class="ib" id="fs" title="Во весь экран" data-ic="fullscreen"></button><button class="ib" id="eyeBtn" title="Настройки превью" data-ic="view_settings"></button></div>
     <div class="m"><button class="ib" id="prevClip" title="Предыдущий клип" data-ic="skip_previous"></button><button class="ib" id="play" title="Воспроизвести" data-ic="play"></button><button class="ib" id="nextClip" title="Следующий клип" data-ic="skip_next"></button></div>
-    <div class="r"><button class="ib" id="undo" title="Отменить" data-ic="undo"></button><button class="ib" id="redo" title="Повторить" data-ic="redo"></button></div>
+    <div class="r"><button class="ib" id="undo" title="Отменить" data-ic="undo"></button><button class="ib" id="redo" title="Повторить" data-ic="redo"></button><button class="ib" id="shDone" title="Готово" data-ic="done"></button></div>
   </div>
   <span id="tm"></span>
   <div id="empty">
@@ -269,6 +268,50 @@ textarea,.sheet-in{width:100%;background:var(--chip2);color:var(--ink);border:1p
 <div id="hid"></div>
 <section id="projects"></section>
 <div id="dlg"></div>
+<style>
+/* «Готово» — галочка рядом с панелью (в строке над панелью), вверху больше не нужна */
+#shDone{display:none}
+body.editing #edDone{display:none}
+body.editing #shDone{display:grid;place-items:center;width:44px;height:44px;border-radius:22px;margin-left:6px;background:var(--sel);color:var(--selink);opacity:1;box-shadow:0 2px 10px #0006}
+body.editing #shDone .ai{width:26px;height:26px}
+/* ===== Планшет в горизонтали (Redmi Pad 2: 11", 16:10): инструменты — колонка слева, панель — справа, таймлайн остаётся виден ===== */
+@media (orientation:landscape) and (min-width:900px){
+  :root{--side:min(420px,34vw)}
+  #app{display:grid;grid-template-columns:92px minmax(0,1fr);grid-template-rows:56px minmax(0,1fr) auto;grid-template-areas:"top top" "tools stage" "tools tl"}
+  #top{grid-area:top;grid-template-columns:56px 1fr 56px}
+  #stage{grid-area:stage;padding:6px 16px 0}
+  #tl{grid-area:tl}
+  #tools{grid-area:tools;flex-direction:column;align-items:stretch;overflow-x:hidden;overflow-y:auto;height:auto;padding:6px 6px 12px;gap:2px;box-sizing:border-box;border-right:1px solid #ffffff10}
+  .tb,#tools .tb{width:80px;min-width:0;height:66px;padding:8px 2px 0;justify-content:center;gap:6px;border-radius:14px}
+  #tools .tb .ai{width:26px;height:26px}
+  #tools .tb.back{height:52px}
+  #tools .tb:active{background:#ffffff14}
+  /* панель — справа на всю высоту под верхней строкой; превью и таймлайн не перекрываются */
+  #sheet{left:auto;right:0;top:56px;bottom:0;width:var(--side);max-height:none;border-radius:18px 0 0 0;transform:translateX(105%);padding:12px 18px 20px;box-shadow:-10px 0 40px #0008}
+  #sheet.on{transform:none}
+  #sheet .grab{display:none}
+  body.editing #sheet{max-height:none;box-shadow:-10px 0 40px #0008}
+  body.editing #app{padding-right:var(--side)}
+  body.editing #tl{display:block}
+  body.editing #tools{display:flex}
+  body.editing #stage{padding-bottom:0}
+  body.editing #edTop{display:none}
+  body.editing #projBtn,body.editing #ratioBtn,body.editing #exp{visibility:visible}
+  body.editing #sheet h3{display:flex;min-height:44px;margin:0 0 10px;padding-right:56px}
+  #sheet h3 button{display:none}
+  /* галочка — в шапке панели справа */
+  body.editing #shDone{position:fixed;top:62px;right:16px;z-index:22;margin:0}
+  #sheet .sphead{padding-right:56px}
+  #sheet .sphead .done{display:none}
+  /* крупнее цели для пальца на планшете */
+  #sheet .tabs,#sheet .hrow,#sheet .chips{flex-wrap:wrap;overflow:visible}
+  #sheet .chip{min-height:38px}
+  #sheet input[type=range]{height:32px}
+  #ctrl{height:48px}#ctrl .ib{width:48px;height:48px;border-radius:24px}
+  body.fs #app{padding-right:0;grid-template-columns:0 1fr}
+}
+@media (orientation:landscape) and (min-width:900px) and (max-height:700px){#tl{height:208px}}
+</style>
 <script src="mp4-muxer.js"></script>
 <script src="mp4box.js"></script>
 <script src="text-animation.js"></script>
@@ -1165,7 +1208,7 @@ function txmSheet(tab){const o=find(sel);if(!o||o.kind!=='txm'||!txmOK())return;
   else if(txmTab==='form')body=TXM_GROUPS.form.map(sl).join('');
   else if(txmTab==='path')body=`<div class="sublab">Форма контура ${allBtn('path')}</div>${sel_('path',TXM_PATH)}${TXM_GROUPS.path.map(sl).join('')}`;
   else if(txmTab==='fx')body=`${col('glowColor','Цвет свечения')}${sl('glow')}${sl('glowBlur')}${col('shadowColor','Цвет тени')}${['shadow','sx','sy','shadowBlur'].map(sl).join('')}${col('strokeColor','Цвет обводки')}${sl('stroke')}`;
-  else body=`<div class="sublab">Тип появления ${allBtn('preset')}</div>${sel_('preset',TXM_PRESET)}<div class="sublab">Откуда прилетает ${allBtn('dir')}</div>${sel_('dir',TXM_DIR)}
+  else body=`<div class="hrow"><button class="chip" id="txprev">${ic('play')} Посмотреть анимацию</button></div><div class="sublab">Тип появления ${allBtn('preset')}</div>${sel_('preset',TXM_PRESET)}<div class="sublab">Откуда прилетает ${allBtn('dir')}</div>${sel_('dir',TXM_DIR)}
     ${TXM_GROUPS.anim.map(sl).join('')}${tog('autoLetters','Авто-отскок для длинных слов')}
     <div class="crow"><span>Кривая прилёта слова</span><i>${allBtn('curve')}<button class="chip" id="txcr0" style="height:30px;padding:0 12px;font-size:13px">${L_('reset')}</button></i></div><canvas id="txcrv" class="txcrv"></canvas>`;
   openSheet(`<h3>Text Motion<button>${L_('done')}</button></h3><div class="tabs" id="txtab">${TXM_TABS.map(([k,l])=>`<button class="tab${txmTab===k?' on':''}" data-v="${k}">${l}</button>`).join('')}</div><div class="crow linkrow"><span>Менять у всех Text Motion сразу</span><button class="chip${txmLink?' on':''}" id="txlink" style="height:30px;padding:0 12px;font-size:13px">${txmLink?'Вкл':'Выкл'}</button></div>${body}`);
@@ -1177,14 +1220,16 @@ function txmSheet(tab){const o=find(sel);if(!o||o.kind!=='txm'||!txmOK())return;
   sh.querySelectorAll('[data-all]').forEach(b=>b.onclick=e=>{e.stopPropagation();e.preventDefault();const k=b.dataset.all,n=txmParamTo(o,k);redraw();toast(n?`«${txmLabel(k)}» применено к ${n} Text Motion`:'Других Text Motion в проекте нет')});
   for(const k of Object.keys(TXK.RANGES))bindRange('tx_'+k,v=>{if(k==='x')o.tf.x=v/100;else if(k==='y')o.tf.y=v/100;else o.txm[k]=v;o.tplName='';sync(k);redraw()},v=>txmFmt(k,v));
   for(const k of TXK.COLORS){const el=$('tx_'+k);if(el)el.oninput=e=>setX(k,e.target.value)}
-  for(const k of ['fit','autoLetters']){const el=$('tx_'+k);if(el)el.onclick=()=>{setX(k,!o.txm[k]);txmSheet()}}
-  for(const k of ['weight','path','preset','dir'])pick('tx_'+k,v=>setX(k,v));
+  for(const k of ['fit','autoLetters']){const el=$('tx_'+k);if(el)el.onclick=()=>{setX(k,!o.txm[k]);txmSheet();if(k==='autoLetters')txmPreview(o)}}
+  for(const k of ['weight','path','preset','dir'])pick('tx_'+k,v=>{setX(k,v);if(k!=='weight')txmPreview(o)});
+  if($('txprev'))$('txprev').onclick=()=>txmPreview(o,0);
+  if(txmTab==='anim')for(const k of TXM_GROUPS.anim){const el=$('tx_'+k);if(el)el.addEventListener('change',()=>txmPreview(o))}
   pick('tx_font',(v,b)=>{o.txm.font=v;o.txm.fid=b.dataset.id||'';if(o.txm.fid)ensureFont(o.txm.fid,+o.txm.weight||700);o.tplName='';sync('font');redraw()});
   if($('txfup')){$('txfup').onclick=()=>$('txfupf').click();$('txfupf').onchange=async e=>{const f=e.target.files[0];if(!f)return;const id=await addUserFont(f);if(id){const q=A.fonts.find(z=>z.id===id);o.txm.font=q.family;o.txm.fid=id;redraw();txmSheet()}}}
   const ta=$('tx_text');if(ta){ta.oninput=()=>{o.txm.text=ta.value.slice(0,250);redraw()};ta.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();ta.blur()}}}
   if(txmTab==='text'){
     $('txtpl').onclick=e=>{const d=e.target.closest('[data-del]');if(d){e.stopPropagation();const all=txmUserTpl();delete all[d.dataset.del];txmSaveTpl(all);if(txmDefName()===d.dataset.del)txmSetDef('');txmSheet();return}
-      const b=e.target.closest('[data-v]');if(!b)return;txmApply(o,b.dataset.v);redraw();txmSheet()};
+      const b=e.target.closest('[data-v]');if(!b)return;txmApply(o,b.dataset.v);redraw();txmSheet();txmPreview(o)};
     $('txsave').onclick=()=>{const n=(prompt('Название шаблона',o.tplName&&txmUserTpl()[o.tplName]?o.tplName:'Мой шаблон')||'').trim();if(!n)return;
       const all=txmUserTpl();all[n]=txmSnapshot(o);txmSaveTpl(all);o.tplName=n;toast('Шаблон «'+n+'» сохранён');txmSheet()};
     $('txdef').onclick=()=>{const n=o.tplName;if(!n)return toast('Сначала выберите или сохраните шаблон');txmSetDef(n);toast('Новые Text Motion будут с шаблоном «'+n+'»');txmSheet()};
@@ -1207,8 +1252,12 @@ function txmCurve(o,redraw){const c=$('txcrv');if(!c)return;const dpr=devicePixe
   let dragI=-1;const pt=e=>{const r=c.getBoundingClientRect();return[(e.clientX-r.left)*dpr,(e.clientY-r.top)*dpr]};
   c.onpointerdown=e=>{const [px,py]=pt(e),P=o.txm.curve;let best=-1,bd=30*dpr;for(let i=1;i<5;i++){const d=Math.hypot(X(P[i])-px,Y(P[i])-py);if(d<bd){bd=d;best=i}}dragI=best;if(best>0)c.setPointerCapture(e.pointerId)};
   c.onpointermove=e=>{if(dragI<1)return;const [px,py]=pt(e),P=o.txm.curve.map(p=>[...p]);P[dragI]=[Math.max(0,Math.min(1,(px-pad)/W)),Math.max(-y0,Math.min(1.3,(pad+H-py)/H*(1.3+y0)-y0))];o.txm.curve=P;o.tplName='';if(txmLink)txmParamTo(o,'curve');paint();redraw()};
-  c.onpointerup=c.onpointercancel=()=>dragI=-1;
-  $('txcr0').onclick=()=>{o.txm.curve=JSON.parse(JSON.stringify(TXI.FINAL_CURVE));o.tplName='';if(txmLink)txmParamTo(o,'curve');paint();redraw()};paint()}
+  c.onpointerup=c.onpointercancel=()=>{if(dragI>0)txmPreview(o);dragI=-1};
+  $('txcr0').onclick=()=>{o.txm.curve=JSON.parse(JSON.stringify(TXI.FINAL_CURVE));o.tplName='';if(txmLink)txmParamTo(o,'curve');paint();redraw();txmPreview(o)};paint()}
+
+/* просмотр анимации прямо с открытой панелью: проигрываем начало слоя (где идёт появление) и останавливаемся */
+function txmPreview(o,delay=150){clearTimeout(txmPreview.t);txmPreview.t=setTimeout(()=>{if(!S.ov.includes(o))return;const from=o.start,len=Math.max(.5,Math.min(o.dur,3));
+  if(playing)pause();seekTo(from);play();clearTimeout(previewAnim.t);previewAnim.t=setTimeout(()=>{if(playing)pause()},len*1000+60)},delay)}
 
 
 const sprites=new Map();
@@ -1281,7 +1330,7 @@ function renderTL(){markVSel();const L=lay(),q=seq(),end=Math.max(total(),1);let
   tk.innerHTML=h;tl.style.height=Math.max(200,Math.min(L.h,330))+'px';
   for(const a of S.audios){const m=media[a.src];if(!m?.peaks)continue;const c=tk.querySelector(`[data-id="${a.id}"] canvas`);if(!c)continue;const w=c.width=Math.max(2,Math.round(audDur(a)*pps)),hh=c.height=AROW,g=c.getContext('2d');g.fillStyle='#3be08f';const n=m.peaks.length;for(let x=0;x<w;x+=2){const tt=a.in+x/pps,i=Math.floor(tt/m.dur*n),v=(m.peaks[i]||0)*a.vol;const bh=Math.max(1,v*hh*.9);g.fillRect(x,(hh-bh)/2,1.5,bh)}}
   placeTrack()}
-function changed(){if(T>total())T=total();$('empty').style.display=S.clips.length||S.ov.length?'none':'flex';$('undo').disabled=!undoS.length;$('redo').disabled=!redoS.length;renderTL();renderTools();updTime();if(!playing)sync();scheduleSave?.()}
+function changed(){if(T>total())T=total();$('empty').style.display=S.clips.length||S.ov.length?'none':'flex';$('undo').disabled=!undoS.length;$('redo').disabled=!redoS.length;renderTL();renderTools();updTime();if(!playing)sync();scheduleSave?.();sheetFollow()}
 
 /* ================= Жесты на таймлайне ================= */
 let drag=null,ptrs=new Map(),pinch=null,vel=0,lastMv=0,inertia=0;
@@ -1372,7 +1421,7 @@ cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);const p=
   const cur=o&&boxes.find(b=>b.id===o.id);
   if(cur&&onHandle(p,cur)){if(playing)pause();cvDrag={mode:'handle',o,v:valAt(o,T),b:cur,p0:p,before:snapState()};return}
   // выбранный слой имеет приоритет: нажали внутри его рамки — двигаем его, даже если сверху лежит другой (как в APK)
-  const inSel=cur&&hitBox(p,[cur]);const b=inSel||hitBox(p);if(!b){if(sel?.type==='o'){sel=null;changed()}cvDrag=null;return}
+  const inSel=cur&&hitBox(p,[cur]);const b=inSel||hitBox(p);if(!b){if(sel?.type==='o'&&!sh.classList.contains('on')){sel=null;changed()}cvDrag=null;return}
   if(playing)pause();sel={type:'o',id:b.id};const ob=find(sel);cvDrag={mode:'move',o:ob,v:valAt(ob,T),p0:p,before:snapState()};changed()});
 cv.addEventListener('pointermove',e=>{if(!cvPtrs.has(e.pointerId)||!cvDrag)return;const p=toCanvas(e);cvPtrs.set(e.pointerId,p);const {o,v}=cvDrag,W=cv.width,H=cv.height;if(o.kind==='txm'&&!TXG0.has(o))TXG0.set(o,{size:o.txm.size,rotation:o.txm.rotation||0,scale:v.scale,rot:v.rot});
   if(cvDrag.mode==='move'){let nx=v.x+(p.x-cvDrag.p0.x)/W,ny=v.y+(p.y-cvDrag.p0.y)/H;if(Math.abs(nx-.5)<.015)nx=.5;if(Math.abs(ny-.5)<.015)ny=.5;setTf(o,{x:nx,y:ny})}
@@ -1472,9 +1521,16 @@ new MutationObserver(()=>{const on=sh.classList.contains('on');document.body.cla
   requestAnimationFrame(fitCanvas)}).observe(sh,{attributes:true,attributeFilter:['class']});
 new ResizeObserver(()=>{document.documentElement.style.setProperty('--shH',sh.classList.contains('on')?sh.offsetHeight+'px':'0px');fitCanvas()}).observe(sh);
 new ResizeObserver(()=>fitCanvas()).observe($('cvw'));
-$('edClose').onclick=$('edDone').onclick=()=>{const b=sh.querySelector('h3 button');b?b.click():closeSheet()};
-function closeSheet(){sh.classList.remove('on');if(sheetBefore&&sheetBefore!==snapState()){undoS.push(sheetBefore);redoS.length=0}sheetBefore=null;changed()}
-function openSheet(html){const keep=sh.classList.contains('on')?sheetBefore:null;sheetBefore=keep||snapState();sh.innerHTML='<i class="grab"></i>'+html;sh.classList.add('on');const b=sh.querySelector('h3 button');if(b&&!b.onclick)b.onclick=closeSheet;sh.querySelector('.grab').onclick=()=>{const c=sh.querySelector('h3 button');c?c.click():closeSheet()}}
+new ResizeObserver(()=>placeTrack()).observe(tl);
+const doneSheet=()=>{const b=sh.querySelector('h3 button')||sh.querySelector('#spok');b?b.click():closeSheet()};
+$('edClose').onclick=$('edDone').onclick=$('shDone').onclick=doneSheet;
+/* панель «следует» за выбором: открыта панель текста и нажали другой текст — она сразу показывает его параметры */
+let sheetRe=null;
+function followable(f){const w=(...a)=>{const r=f(...a);if(sh.classList.contains('on')){const o=find(sel);sheetRe=o?{w,a,id:sel.id,type:sel.type,kind:o.kind}:null}return r};return w}
+function sheetFollow(){const r=sheetRe;if(!r||!sh.classList.contains('on')||!sel||sel.id===r.id)return;const o=find(sel);sheetRe=null;
+  if(o&&sel.type===r.type&&o.kind===r.kind)r.w(...r.a);else closeSheet()}
+function closeSheet(){sheetRe=null;sh.classList.remove('on');if(sheetBefore&&sheetBefore!==snapState()){undoS.push(sheetBefore);redoS.length=0}sheetBefore=null;changed()}
+function openSheet(html){sheetRe=null;const keep=sh.classList.contains('on')?sheetBefore:null;sheetBefore=keep||snapState();sh.innerHTML='<i class="grab"></i>'+html;sh.classList.add('on');const b=sh.querySelector('h3 button');if(b&&!b.onclick)b.onclick=closeSheet;sh.querySelector('.grab').onclick=()=>{const c=sh.querySelector('h3 button');c?c.click():closeSheet()}}
 function sheet(title,rows){const s=find(sel);if(!s)return;
   openSheet(`<h3>${title}<button>${L_('done')}</button></h3>`+rows.map(([k,l,mn,mx,st,f])=>`<div class="row"><label>${l}</label><input type="range" id="r_${k}" min="${mn}" max="${mx}" step="${st}" value="${s[k]}"><output id="o_${k}">${f(s[k])}</output></div>`).join(''));
   for(const [k,,,,,f] of rows){$('r_'+k).oninput=e=>{const v=+e.target.value;s[k]=v;$('o_'+k).textContent=f(v);if(k==='speed')renderTL();sync()}}}
@@ -1947,6 +2003,11 @@ setRatio();changed();loop();
 paintIcons();changed();$('play').innerHTML=ic('play');
 (function loadFonts(n){fetch('app-assets.json').then(r=>r.json()).then(a=>{A={...a,icons:{...a.icons,...A0.icons},str:{...a.str,...A0.str}};changed();loadUserFonts()}).catch(()=>{if(n<2)setTimeout(()=>loadFonts(n+1),1500)})})(0);
 window.__selSet=o=>{sel=o;changed()};window.__snap=()=>snapState();window.__restore=s=>{restore(s);sel=null;changed()};window.__t=()=>({S,audDur,GL,SHP,sel,T,newText,ACT,media,seekTo,PX,PREV,pxScan,viewSheet,get mclk(){return mclk},draw,demuxAudio,previewBg,get bgCache(){return bgCache}});
+
+/* панели, которые следуют за выбором слоя (см. sheetFollow) */
+textSheet=followable(textSheet);styleSheet=followable(styleSheet);animSheet=followable(animSheet);txmSheet=followable(txmSheet);
+opacitySheet=followable(opacitySheet);blendSheet=followable(blendSheet);cropSheet=followable(cropSheet);speedSheet=followable(speedSheet);
+remapSheet=followable(remapSheet);shapeSheet=followable(shapeSheet);sheet=followable(sheet);
 
 }
 </script>
