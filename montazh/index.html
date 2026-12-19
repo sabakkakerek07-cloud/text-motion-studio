@@ -639,7 +639,13 @@ function valKf(o,t){const base={x:o.tf.x,y:o.tf.y,scale:o.tf.scale,rot:o.tf.rot,
 const pickV=k=>({x:k.x,y:k.y,scale:k.scale,rot:k.rot,opacity:k.opacity});
 const kfAt=(o,t)=>o.kf?.find(k=>Math.abs(k.t-(t-o.start))<1/60);
 /** Записать изменение трансформа: при наличии ключевых кадров — в кадр под курсором. */
-function setTf(o,patch){if(o.track?.pts?.length&&o.track.on!==false&&('x' in patch||'y' in patch||'scale' in patch)){const p=trackAt(o.track.pts,T-o.start),r=trackAt(o.track.pts,o.track.ref);patch={...patch};if('x' in patch)patch.x-=p.x-r.x;if('y' in patch)patch.y-=p.y-r.y;if('scale' in patch&&o.track.size)patch.scale/=Math.sqrt(p.w*p.h/(r.w*r.h))}
+/* Text Motion: масштаб и поворот рамки пишем прямо в настройки «Размер» и «Поворот», чтобы ползунки всегда показывали то, что на экране */
+const TXG0=new WeakMap();   // значения в начале жеста
+function txmGizmo(o,patch){const g=o.kind==='txm'&&TXG0.get(o);if(!g)return patch;patch={...patch};const R=TXK.RANGES;
+  if('scale' in patch){const vis=g.size*g.scale/100*(patch.scale/g.scale),sz=Math.max(R.size[0],Math.min(R.size[1],vis));o.txm.size=Math.round(sz*10)/10;patch.scale=100*vis/o.txm.size;if(Math.abs(patch.scale-100)<.5)patch.scale=100}
+  if('rot' in patch){let r=g.rotation+(patch.rot-g.rot);r=((r+180)%360+360)%360-180;o.txm.rotation=Math.round(r*10)/10;patch.rot=g.rot}
+  return patch}
+function setTf(o,patch){patch=txmGizmo(o,patch);if(o.track?.pts?.length&&o.track.on!==false&&('x' in patch||'y' in patch||'scale' in patch)){const p=trackAt(o.track.pts,T-o.start),r=trackAt(o.track.pts,o.track.ref);patch={...patch};if('x' in patch)patch.x-=p.x-r.x;if('y' in patch)patch.y-=p.y-r.y;if('scale' in patch&&o.track.size)patch.scale/=Math.sqrt(p.w*p.h/(r.w*r.h))}
   if(o.kf&&o.kf.length){let k=kfAt(o,T);if(!k){k={t:Math.max(0,T-o.start),ease:'SMOOTH',...valAt(o,T)};o.kf.push(k);o.kf.sort((a,b)=>a.t-b.t)}Object.assign(k,patch)}
   else{for(const n in patch){if(n==='opacity')o.opacity=patch[n];else o.tf[n]=patch[n]}}}
 
@@ -1345,20 +1351,20 @@ function hitBox(p,list=boxes){for(const b of [...list].reverse()){const a=-b.rot
 function onHandle(p,b){const a=b.rot*Math.PI/180,hx=b.cx+(b.w/2)*Math.cos(a)-(b.h/2)*Math.sin(a),hy=b.cy+(b.w/2)*Math.sin(a)+(b.h/2)*Math.cos(a);return Math.hypot(p.x-hx,p.y-hy)<cv.width/16}
 cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);const p=toCanvas(e);cvPtrs.set(e.pointerId,p);
   const o=sel?.type==='o'?find(sel):null;
-  if(cvPtrs.size===2&&o&&cvDrag){const [a,b]=[...cvPtrs.values()];cvDrag.mode='pinch';cvDrag.d0=Math.hypot(a.x-b.x,a.y-b.y);cvDrag.a0=Math.atan2(b.y-a.y,b.x-a.x);cvDrag.v=valAt(o,T);return}
+  if(cvPtrs.size===2&&o&&cvDrag){TXG0.delete(o);const [a,b]=[...cvPtrs.values()];cvDrag.mode='pinch';cvDrag.d0=Math.hypot(a.x-b.x,a.y-b.y);cvDrag.a0=Math.atan2(b.y-a.y,b.x-a.x);cvDrag.v=valAt(o,T);return}
   const cur=o&&boxes.find(b=>b.id===o.id);
   if(cur&&onHandle(p,cur)){if(playing)pause();cvDrag={mode:'handle',o,v:valAt(o,T),b:cur,p0:p,before:snapState()};return}
   // выбранный слой имеет приоритет: нажали внутри его рамки — двигаем его, даже если сверху лежит другой (как в APK)
   const inSel=cur&&hitBox(p,[cur]);const b=inSel||hitBox(p);if(!b){if(sel?.type==='o'){sel=null;changed()}cvDrag=null;return}
   if(playing)pause();sel={type:'o',id:b.id};const ob=find(sel);cvDrag={mode:'move',o:ob,v:valAt(ob,T),p0:p,before:snapState()};changed()});
-cv.addEventListener('pointermove',e=>{if(!cvPtrs.has(e.pointerId)||!cvDrag)return;const p=toCanvas(e);cvPtrs.set(e.pointerId,p);const {o,v}=cvDrag,W=cv.width,H=cv.height;
+cv.addEventListener('pointermove',e=>{if(!cvPtrs.has(e.pointerId)||!cvDrag)return;const p=toCanvas(e);cvPtrs.set(e.pointerId,p);const {o,v}=cvDrag,W=cv.width,H=cv.height;if(o.kind==='txm'&&!TXG0.has(o))TXG0.set(o,{size:o.txm.size,rotation:o.txm.rotation||0,scale:v.scale,rot:v.rot});
   if(cvDrag.mode==='move'){let nx=v.x+(p.x-cvDrag.p0.x)/W,ny=v.y+(p.y-cvDrag.p0.y)/H;if(Math.abs(nx-.5)<.015)nx=.5;if(Math.abs(ny-.5)<.015)ny=.5;setTf(o,{x:nx,y:ny})}
   else if(cvDrag.mode==='handle'){const b=cvDrag.b,d0=Math.hypot(cvDrag.p0.x-b.cx,cvDrag.p0.y-b.cy),d1=Math.hypot(p.x-b.cx,p.y-b.cy),a0=Math.atan2(cvDrag.p0.y-b.cy,cvDrag.p0.x-b.cx),a1=Math.atan2(p.y-b.cy,p.x-b.cx);
     setTf(o,{scale:Math.max(.02,v.scale*d1/d0),rot:snapRot(v.rot+(a1-a0)*180/Math.PI)})}
   else if(cvDrag.mode==='pinch'&&cvPtrs.size>=2){const [a,b]=[...cvPtrs.values()],d=Math.hypot(a.x-b.x,a.y-b.y),an=Math.atan2(b.y-a.y,b.x-a.x);
     setTf(o,{scale:Math.max(.02,v.scale*d/cvDrag.d0),rot:snapRot(v.rot+(an-cvDrag.a0)*180/Math.PI)})}});
 const snapRot=r=>{for(const s of [-180,-90,0,90,180])if(Math.abs(r-s)<3)return s;return r};
-function cvUp(e){cvPtrs.delete(e.pointerId);if(cvPtrs.size||!cvDrag)return;if(cvDrag.before!==snapState()){undoS.push(cvDrag.before);redoS.length=0;changed()}cvDrag=null}
+function cvUp(e){cvPtrs.delete(e.pointerId);if(cvPtrs.size||!cvDrag)return;if(cvDrag.o)TXG0.delete(cvDrag.o);if(cvDrag.before!==snapState()){undoS.push(cvDrag.before);redoS.length=0;changed()}cvDrag=null}
 cv.addEventListener('pointerup',cvUp);cv.addEventListener('pointercancel',cvUp);
 
 /* ================= Панель инструментов ================= */
