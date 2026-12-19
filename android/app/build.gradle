@@ -1,0 +1,26 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'com.tracket.montazh'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'com.tracket.montazh'
+        minSdk 29
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+    signingConfigs {
+        release {
+            storeFile file(System.getenv('MZ_KEYSTORE') ?: '../montazh.jks')
+            storePassword System.getenv('MZ_STOREPASS') ?: ''
+            keyAlias 'montazh'
+            keyPassword System.getenv('MZ_STOREPASS') ?: ''
+        }
+    }
+    buildTypes {
+        release { minifyEnabled false; signingConfig signingConfigs.release }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    androidResources { noCompress += ['wasm', 'json', 'onnx', 'js', 'html'] }
+}
+dependencies { implementation 'androidx.webkit:webkit:1.12.1' }
