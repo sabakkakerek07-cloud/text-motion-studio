@@ -791,9 +791,29 @@ function drawGizmo(b,o){ctx.save();ctx.translate(b.cx,b.cy);ctx.rotate(b.rot*Mat
 
 const loadedFonts=new Set();
 function fontFamily(id){return (A.fonts.find(f=>f.id===id)||{family:'Roboto'}).family}
-function ensureFont(id,weight){const fam=fontFamily(id),key=fam+weight;if(loadedFonts.has(key))return;loadedFonts.add(key);
-  const l=document.createElement('link');l.rel='stylesheet';l.href='https://fonts.googleapis.com/css2?family='+encodeURIComponent(fam)+':ital,wght@0,400;0,700;1,400;1,700&display=swap';document.head.appendChild(l);
-  l.onload=()=>document.fonts.load(`${weight} 40px "${fam}"`).then(()=>{if(!playing)draw()}).catch(()=>{})}
+/* Шрифты. Основной путь — файлы woff2 с jsDelivr (Fontsource, те же Google-шрифты): работает и внутри просмотрщика Claude,
+   где Google Fonts заблокированы. Подмножества latin + cyrillic + cyrillic-ext (казахские ә, ғ, қ, ң, ө, ұ, ү, һ, і — в cyrillic-ext). */
+const FONT_SUBSETS=[['latin','U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD'],
+  ['cyrillic','U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116'],['cyrillic-ext','U+0460-052F,U+1C80-1C8A,U+20B4,U+2DE0-2DFF,U+A640-A69F,U+FE2E-FE2F']];
+function fontsChanged(){try{sprites.forEach(s=>s.gt&&GL.del(s.gt));sprites.clear()}catch(e){}try{window.TMS?.resetFontCaches()}catch(e){}if(!playing)draw()}
+function ensureFont(id,weight){const f=A.fonts.find(q=>q.id===id);if(!f||f.user)return;const fam=f.family,w=+weight||400,key=fam+w;if(loadedFonts.has(key))return;loadedFonts.add(key);
+  const slug=fam.toLowerCase().replace(/[^a-z0-9]+/g,'-'),faces=[];
+  for(const [sub,range] of FONT_SUBSETS)for(const st of ['normal','italic']){const ff=new FontFace(fam,`url(https://cdn.jsdelivr.net/fontsource/fonts/${slug}@latest/${sub}-${w}-${st}.woff2) format('woff2')`,{weight:String(w),style:st,unicodeRange:range});
+    faces.push(ff.load().then(x=>{document.fonts.add(x);return 1},()=>0))}
+  Promise.all(faces).then(r=>{if(r.some(Boolean))fontsChanged();else{ // запасной путь — Google Fonts (на GitHub Pages)
+    const l=document.createElement('link');l.rel='stylesheet';l.href='https://fonts.googleapis.com/css2?family='+encodeURIComponent(fam)+':ital,wght@0,'+w+';1,'+w+'&display=swap';document.head.appendChild(l);
+    l.onload=()=>document.fonts.load(`${w} 40px "${fam}"`).then(fontsChanged).catch(()=>{})}})}
+/* Свой шрифт с устройства (.ttf .otf .woff .woff2): добавляется в список и хранится в браузере */
+async function addUserFont(file){const name=file.name.replace(/\.[^.]+$/,'').replace(/[_-]+/g,' ').trim()||'Мой шрифт',fam='U '+name;
+  try{const ff=new FontFace(fam,await file.arrayBuffer());await ff.load();document.fonts.add(ff)}catch(e){toast('Не удалось открыть шрифт: '+file.name);return null}
+  const id='USER_'+name.toUpperCase().replace(/[^A-Z0-9А-ЯЁ]+/gi,'_');if(!A.fonts.find(q=>q.id===id))A.fonts.unshift({id,family:fam,name,user:true});
+  try{const d=await new Promise((ok,no)=>{const r=indexedDB.open('tracket-fonts',1);r.onupgradeneeded=()=>r.result.createObjectStore('f');r.onsuccess=()=>ok(r.result);r.onerror=no});d.transaction('f','readwrite').objectStore('f').put(file,id)}catch(e){}
+  fontsChanged();toast('Шрифт «'+name+'» добавлен');return id}
+async function loadUserFonts(){try{const d=await new Promise((ok,no)=>{const r=indexedDB.open('tracket-fonts',1);r.onupgradeneeded=()=>r.result.createObjectStore('f');r.onsuccess=()=>ok(r.result);r.onerror=no});
+  const st=d.transaction('f').objectStore('f');const keys=await new Promise(ok=>{const q=st.getAllKeys();q.onsuccess=()=>ok(q.result)});
+  for(const id of keys){const file=await new Promise(ok=>{const q=d.transaction('f').objectStore('f').get(id);q.onsuccess=()=>ok(q.result)});if(!file)continue;
+    const name=file.name.replace(/\.[^.]+$/,'').replace(/[_-]+/g,' ').trim(),fam='U '+name;try{const ff=new FontFace(fam,await file.arrayBuffer());await ff.load();document.fonts.add(ff);if(!A.fonts.find(q=>q.id===id))A.fonts.unshift({id,family:fam,name,user:true})}catch(e){}}
+  if(keys.length)fontsChanged()}catch(e){}}
 const hex=(c,a=1)=>{const n=parseInt(c.slice(1),16);return`rgba(${n>>16&255},${n>>8&255},${n&255},${a})`};
 /* --- анимации: каталог из APK (id, слот, категория, длительность); движение — моя реализация --- */
 const EASE={linear:t=>t,ease_in:t=>t*t*t,ease_out:t=>1-(1-t)**3,ease_in_out:t=>t<.5?4*t*t*t:1-(-2*t+2)**3/2,
@@ -1021,7 +1041,7 @@ const TXCache=TXI?class extends TXI.SpriteCache{
   set(k,v){this.map.set(k,v);this.bytes+=v.bytes;while(this.bytes>this.max&&this.map.size>1){const f=this.map.keys().next().value,o=this.map.get(f);this.map.delete(f);this.bytes-=o.bytes;if(o.c._gt&&GL.on)GL.del(o.c._gt)}}
   clear(){if(GL.on)this.map.forEach(o=>o.c._gt&&GL.del(o.c._gt));super.clear()}}:null;
 const txmMctx=document.createElement('canvas').getContext('2d');
-const txmEnv=TXI?{logicalW:TXI.LOGICAL_W,logicalH:640,pixelScale:1,ctx:null,cache:new TXCache(128<<20),
+const txmEnv=TXI?{logicalW:TXI.LOGICAL_W,logicalH:640,pixelScale:1,ctx:null,cache:new TXCache((matchMedia('(pointer:coarse)').matches?24:96)<<20),
   measure(f,ch){if(txmMctx.font!==f)txmMctx.font=f;return txmMctx.measureText(ch).width}}:null;
 /** «Контекст» с API canvas, который вместо рисования кладёт спрайты букв в GL-кадр. */
 const txmGL={M:[1,0,0,1,0,0],st:[],globalAlpha:1,a0:1,mode:0,sx:0,sy:0,n:0,
@@ -1029,13 +1049,14 @@ const txmGL={M:[1,0,0,1,0,0],st:[],globalAlpha:1,a0:1,mode:0,sx:0,sy:0,n:0,
   translate(x,y){this.M=mTr(this.M,x,y)},rotate(a){this.M=mRot(this.M,a)},scale(x,y){this.M=mScale(this.M,x,y)},
   transform(a,b,c,d,e,f){const M=this.M;this.M=[M[0]*a+M[2]*b,M[1]*a+M[3]*b,M[0]*c+M[2]*d,M[1]*c+M[3]*d,M[0]*e+M[2]*f+M[4],M[1]*e+M[3]*f+M[5]]},
   setTransform(a,b,c,d,e,f){this.M=[a,b,c,d,e,f]},
-  drawImage(img,x,y,w,h){const a=this.globalAlpha*this.a0;if(a<=0.002)return;const tex=img._gt||(img._gt=GL.canvasTex(img));GL.layer({tex,M:this.M,x,y,w,h,uv:[0,0,1,1],a,mode:this.mode})}};
+  drawImage(img,x,y,w,h){const a=this.globalAlpha*this.a0;if(a<=0.002)return;let tex=img._gt;if(!tex){tex=img._gt=GL.canvasTex(img);img.width=img.height=1}  // пиксели уже в GPU — память canvas освобождаем (важно для iPhone)
+    GL.layer({tex,M:this.M,x,y,w,h,uv:[0,0,1,1],a,mode:this.mode})}};
 /** Настройки движка на кадр t: o.txm + рамка редактора (tf/ключевые кадры). */
 function txmLayer(o,t){const v=valAt(o,t),k=v.scale/100,x=o.txm;
   return Object.assign({},x,{id:o.id,start:0,end:o.dur,x:v.x*100,y:v.y*100,rotation:(x.rotation||0)+v.rot,scaleX:x.scaleX*k,scaleY:x.scaleY*k,opacity:x.opacity*Math.max(0,Math.min(1,v.opacity))})}
 function drawTXM(o,t){if(!txmOK())return;const W=cv.width,H=cv.height,l=txmLayer(o,t),k=W/TXI.LOGICAL_W;
   txmEnv.logicalH=TXI.LOGICAL_W*H/W;txmEnv.pixelScale=k;
-  if(o.txm.font&&o.txm.fid)ensureFont(o.txm.fid,+o.txm.weight>=600?700:400);
+  if(o.txm.font&&o.txm.fid)ensureFont(o.txm.fid,+o.txm.weight||400);
   const lay=TXI.layout(txmEnv,l),b=TXI.boxOf(l,lay);
   // рамка едет вместе со словом во время прилёта (та же формула, что в drawLayer движка)
   let fx=0,fy=0;const age=t-o.start;if(l.preset==='fly'&&age>=0){const d=(0.46/Math.pow(2.75,0.35)+0.04)/l.speed,z=Math.max(0,Math.min(1,(age-0.06)/d)),p=TXI.curveAt(l.curve,z)[0],fl=(1-p)*110*l.distance/100,D=TXI.DIRS[l.dir]||TXI.DIRS.right;fx=D[0]*fl*k;fy=D[1]*fl*k}
@@ -1052,15 +1073,18 @@ function txmUserTpl(){try{return JSON.parse(localStorage.getItem('tk-txm-tpl')||
 function txmSaveTpl(all){try{localStorage.setItem('tk-txm-tpl',JSON.stringify(all))}catch(e){toast('Не удалось сохранить шаблон')}}
 const txmDefName=()=>{try{return localStorage.getItem('tk-txm-def')||''}catch(e){return''}};
 const txmSetDef=n=>{try{localStorage.setItem('tk-txm-def',n)}catch(e){}};
-function txmTplData(name){const u=txmUserTpl();return u[name]||TXK.TEMPLATES[name]||null}
-/** Снимок настроек слоя для шаблона: рамка (позиция, масштаб, поворот) «запекается» в настройки. */
-function txmSnapshot(o){const x={...o.txm},k=o.tf.scale/100;for(const n of TXM_SKIP)delete x[n];
-  x.x=o.tf.x*100;x.y=o.tf.y*100;x.rotation=(x.rotation||0)+o.tf.rot;x.scaleX=x.scaleX*k;x.scaleY=x.scaleY*k;x.dur=o.dur;return x}
+/** Шаблон пользователя (v2): точная копия всех настроек слоя + рамка (позиция, масштаб, поворот) + длительность. Ничего не обрезается. */
+function txmSnapshot(o){const t={...o.txm};delete t.text;return{v:2,txm:JSON.parse(JSON.stringify(t)),tf:{...o.tf},dur:o.dur}}
+const TXM_KEEP=['size','font','fid','weight'];   // встроенные шаблоны меняют стиль и анимацию, но не размер, шрифт и место текста
+function txmFrom(d,cur){if(d&&d.v===2)return{txm:{...JSON.parse(JSON.stringify(d.txm)),text:cur?.txm.text??'Текст'},tf:{...d.tf},dur:d.dur};
+  if(TXK.TEMPLATES[d?.__name]||d?.__builtin){const base=cur?{...cur.txm}:TXK.layer({});const l=TXK.layer({...base,...Object.fromEntries(Object.entries(TXK.DEFAULTS).filter(([k])=>!TXM_KEEP.includes(k)&&!['text','x','y'].includes(k))),...d});
+    for(const k of TXM_KEEP)if(base[k]!==undefined)l[k]=base[k];for(const n of TXM_SKIP)if(n!=='text')delete l[n];l.text=cur?.txm.text??'Текст';return{txm:l,tf:cur?{...cur.tf}:{x:.5,y:.5,scale:100,rot:0}}}
+  const l=TXK.layer({...d,text:cur?.txm.text??'Текст'});for(const n of TXM_SKIP)if(n!=='text')delete l[n];if(d?.fid)l.fid=d.fid;return{txm:l,tf:{x:l.x/100,y:l.y/100,scale:100,rot:0},dur:d?.dur}}
+function txmTplData(name){const u=txmUserTpl();if(u[name])return u[name];const b=TXK.TEMPLATES[name];return b?{...b,__builtin:1}:null}
 /** Применить шаблон к слою: текст и время слоя остаются. */
-function txmApply(o,name){const d=txmTplData(name);if(!d)return;const fid=d.fid;const l=TXK.layer({...d,text:o.txm.text});for(const n of TXM_SKIP)if(n!=='text')delete l[n];
-  if(fid)l.fid=fid;o.txm=l;o.tf={x:l.x/100,y:l.y/100,scale:100,rot:0};o.kf=[];o.tplName=name}
-function newTXM(){const name=txmDefName(),d=(name&&txmTplData(name))||{};const l=TXK.layer({...d,text:'Текст'});for(const n of TXM_SKIP)if(n!=='text')delete l[n];if(d.fid)l.fid=d.fid;
-  return{id:nid('o'),kind:'txm',txm:l,tplName:name||'',start:T,dur:d.dur||3,row:0,tf:{x:l.x/100,y:l.y/100,scale:100,rot:0},opacity:1,blend:'NORMAL',flipH:false,flipV:false,kf:[]}}
+function txmApply(o,name){const d=txmTplData(name);if(!d)return;const r=txmFrom(d,o);o.txm=r.txm;o.tf=r.tf;o.kf=[];o.tplName=name}
+function newTXM(){const name=txmDefName(),d=name&&txmTplData(name);const r=d?txmFrom(d,null):txmFrom({__builtin:1},null);
+  return{id:nid('o'),kind:'txm',txm:r.txm,tplName:name||'',start:T,dur:r.dur||3,row:0,tf:r.tf,opacity:1,blend:'NORMAL',flipH:false,flipV:false,kf:[]}}
 
 /* ---------- окно настроек ---------- */
 const TXM_TABS=[['text','Текст'],['look','Вид'],['form','Форма'],['path','Контур'],['fx','Эффекты'],['anim','Анимация']];
@@ -1084,7 +1108,7 @@ function txmSheet(tab){const o=find(sel);if(!o||o.kind!=='txm'||!txmOK())return;
     <div class="sublab">Шаблоны</div>
     <div class="hrow" id="txtpl">${tpls.map(([n,mine])=>`<button class="chip${o.tplName===n?' on':''}" data-v="${esc(n)}">${n===def?'★ ':''}${esc(n)}${mine?' <b data-del="'+esc(n)+'">×</b>':''}</button>`).join('')}</div>
     <div class="hrow"><button class="chip" id="txsave">${ic('add')} Сохранить шаблон</button><button class="chip" id="txdef">★ Для новых</button><button class="chip" id="txall">Ко всем Text Motion</button><button class="chip" id="txexp">Экспорт</button><button class="chip" id="tximp">Импорт</button><input type="file" id="tximpf" accept=".json,application/json" hidden></div>`;
-  else if(txmTab==='look')body=`<div class="sublab">Шрифт</div><div class="hrow" id="tx_font">${txmFonts().map(([fam,lab,id])=>`<button class="chip${x.font===fam?' on':''}" data-v="${esc(fam)}" data-id="${esc(id)}" style="font-family:'${esc(fam)}'">${esc(lab)}</button>`).join('')}</div>
+  else if(txmTab==='look')body=`<div class="sublab">Шрифт</div><div class="hrow"><button class="chip" id="txfup">${ic('add')} Свой шрифт</button><input type="file" id="txfupf" accept=".ttf,.otf,.woff,.woff2,font/*" hidden></div><div class="hrow" id="tx_font">${txmFonts().map(([fam,lab,id])=>`<button class="chip${x.font===fam?' on':''}" data-v="${esc(fam)}" data-id="${esc(id)}" style="font-family:'${esc(fam)}'">${esc(lab)}</button>`).join('')}</div>
     <div class="sublab">Жирность</div>${sel_('weight',{400:'400',500:'500',600:'600',700:'700',800:'800',900:'900'})}
     ${col('color','Цвет текста')}${TXM_GROUPS.look.map(sl).join('')}${tog('fit','Уменьшать, если не помещается')}`;
   else if(txmTab==='form')body=TXM_GROUPS.form.map(sl).join('');
@@ -1101,7 +1125,8 @@ function txmSheet(tab){const o=find(sel);if(!o||o.kind!=='txm'||!txmOK())return;
   for(const k of TXK.COLORS){const el=$('tx_'+k);if(el)el.oninput=e=>setX(k,e.target.value)}
   for(const k of ['fit','autoLetters']){const el=$('tx_'+k);if(el)el.onclick=()=>{setX(k,!o.txm[k]);txmSheet()}}
   for(const k of ['weight','path','preset','dir'])pick('tx_'+k,v=>setX(k,v));
-  pick('tx_font',(v,b)=>{o.txm.font=v;o.txm.fid=b.dataset.id||'';if(o.txm.fid)ensureFont(o.txm.fid,700);o.tplName='';redraw()});
+  pick('tx_font',(v,b)=>{o.txm.font=v;o.txm.fid=b.dataset.id||'';if(o.txm.fid)ensureFont(o.txm.fid,+o.txm.weight||700);o.tplName='';redraw()});
+  if($('txfup')){$('txfup').onclick=()=>$('txfupf').click();$('txfupf').onchange=async e=>{const f=e.target.files[0];if(!f)return;const id=await addUserFont(f);if(id){const q=A.fonts.find(z=>z.id===id);o.txm.font=q.family;o.txm.fid=id;redraw();txmSheet()}}}
   const ta=$('tx_text');if(ta){ta.oninput=()=>{o.txm.text=ta.value.slice(0,250);redraw()};ta.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();ta.blur()}}}
   if(txmTab==='text'){
     $('txtpl').onclick=e=>{const d=e.target.closest('[data-del]');if(d){e.stopPropagation();const all=txmUserTpl();delete all[d.dataset.del];txmSaveTpl(all);if(txmDefName()===d.dataset.del)txmSetDef('');txmSheet();return}
@@ -1110,7 +1135,7 @@ function txmSheet(tab){const o=find(sel);if(!o||o.kind!=='txm'||!txmOK())return;
       const all=txmUserTpl();all[n]=txmSnapshot(o);txmSaveTpl(all);o.tplName=n;toast('Шаблон «'+n+'» сохранён');txmSheet()};
     $('txdef').onclick=()=>{const n=o.tplName;if(!n)return toast('Сначала выберите или сохраните шаблон');txmSetDef(n);toast('Новые Text Motion будут с шаблоном «'+n+'»');txmSheet()};
     $('txall').onclick=()=>{const snap=txmSnapshot(o);let c=0;
-      for(const q of S.ov)if(q.kind==='txm'&&q!==o){const keep=q.txm.text,d=snap;const l=TXK.layer({...d,text:keep});for(const m of TXM_SKIP)if(m!=='text')delete l[m];if(d.fid)l.fid=d.fid;q.txm=l;q.tf={x:l.x/100,y:l.y/100,scale:100,rot:0};q.kf=[];q.tplName=o.tplName;c++}
+      for(const q of S.ov)if(q.kind==='txm'&&q!==o){const r=txmFrom(snap,q);q.txm=r.txm;q.tf=r.tf;q.kf=[];q.tplName=o.tplName;c++}
       redraw();toast(c?'Применено к '+c+' слоям':'Других Text Motion нет')};
     $('txexp').onclick=()=>{const all=txmUserTpl();if(!Object.keys(all).length)return toast('Нет сохранённых шаблонов');
       const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({kind:'text-motion-templates',version:TXK.version,templates:all},null,1)],{type:'application/json'}));a.download='text-motion-templates.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)};
@@ -1421,7 +1446,7 @@ function styleSheet(tab){const x=find(sel);if(!x||x.kind!=='text')return;const s
   if(tab==='style')body=`<div class="row"><label>${L_('color')}</label>${swatches('co',st.color)}</div>
     <div class="row"><label>Начертание</label><div class="chips" id="fm" data-multi="1">${[['bold','format_bold'],['italic','format_italic'],['underline','format_underline'],['strike','format_strikethrough']].map(([k,i])=>`<button class="chip ico${st.formats.includes(k)?' on':''}" data-v="${k}">${ic(i)}</button>`).join('')}</div></div>
     ${slider('sz','Размер',3,24,.5,valAt(x,T).scale)}`;
-  if(tab==='fonts')body=`<div class="fonts hscroll" id="fl">${A.fonts.map(f=>`<button class="fnt${x.font===f.id?' on':''}" data-v="${f.id}" title="${esc(f.family)}">${f.preview?`<svg viewBox="${f.preview[0]}" class="fp" style="width:${Math.min(112,24*f.preview[0].split(' ')[2]/f.preview[0].split(' ')[3])}px">${f.preview[1]}</svg>`:esc(f.family)}</button>`).join('')}</div>`;
+  if(tab==='fonts')body=`<div class="hrow"><button class="chip" id="fup">${ic('add')} Свой шрифт</button><input type="file" id="fupf" accept=".ttf,.otf,.woff,.woff2,font/*" hidden></div><div class="fonts hscroll" id="fl">${A.fonts.map(f=>`<button class="fnt${x.font===f.id?' on':''}" data-v="${f.id}" title="${esc(f.family)}">${f.user?`<span style="font-family:'${esc(f.family)}';font-size:16px">${esc(f.name)}</span>`:f.preview?`<svg viewBox="${f.preview[0]}" class="fp" style="width:${Math.min(112,24*f.preview[0].split(' ')[2]/f.preview[0].split(' ')[3])}px">${f.preview[1]}</svg>`:esc(f.family)}</button>`).join('')}</div>`;
   if(tab==='layout')body=`<div class="row"><label>Выравнивание</label><div class="chips" id="al">${[['left','format_align_left'],['center','format_align_center'],['right','format_align_right']].map(([k,i])=>`<button class="chip ico${st.layout.align===k?' on':''}" data-v="${k}">${ic(i)}</button>`).join('')}</div></div>
     ${slider('ls','Межстрочный',.8,2.4,.05,st.layout.line)}${slider('lt','Межбуквенный',-2,10,.1,st.layout.letter)}`;
   if(tab==='stroke')body=`${slider('sw','Толщина',0,30,.5,st.stroke.width)}<div class="row"><label>${L_('color')}</label>${swatches('sc',st.stroke.color)}</div>`;
@@ -1437,7 +1462,8 @@ function styleSheet(tab){const x=find(sel);if(!x||x.kind!=='text')return;const s
   $('tx1').oninput=e=>{x.text=e.target.value||L_('hint_write_text');renderTL()};
   pick('co',v=>st.color=v);pick('sc',v=>st.stroke.color=v);pick('shc',v=>st.shadow.color=v);pick('bc',v=>st.bg.color=v);
   pick('fm',(v,b)=>{const i=st.formats.indexOf(v);if(i<0)st.formats.push(v);else st.formats.splice(i,1);b.classList.toggle('on',i<0)});
-  pick('fl',v=>{x.font=v;ensureFont(v,st.formats.includes('bold')?700:400)});pick('al',v=>st.layout.align=v);pick('so',v=>st.shadow.on=v==='1');pick('bs',v=>st.bg.shape=v);
+  pick('fl',v=>{x.font=v;ensureFont(v,st.formats.includes('bold')?700:400)});
+  if($('fup')){$('fup').onclick=()=>$('fupf').click();$('fupf').onchange=async e=>{const f=e.target.files[0];if(!f)return;const id=await addUserFont(f);if(id){x.font=id;styleSheet('fonts')}}}pick('al',v=>st.layout.align=v);pick('so',v=>st.shadow.on=v==='1');pick('bs',v=>st.bg.shape=v);
   bindRange('sz',v=>setTf(x,{scale:v}));bindRange('ls',v=>st.layout.line=v);bindRange('lt',v=>st.layout.letter=v);bindRange('sw',v=>st.stroke.width=v);
   bindRange('sr',v=>st.shadow.radius=v);bindRange('sx',v=>st.shadow.dx=v);bindRange('sy',v=>st.shadow.dy=v);bindRange('ba',v=>st.bg.alpha=v,v=>Math.round(v*100)+'%');bindRange('br',v=>st.bg.radius=v);bindRange('op',v=>st.alpha=v,v=>Math.round(v*100)+'%')}
 /* --- шторка анимаций: вкладки Вход / Выход / Цикл и категории, как в приложении --- */
@@ -1811,7 +1837,7 @@ scheduleSave=()=>{if(!db||!curProj||exporting)return;clearTimeout(saveTimer);sav
 /* Safari может выгрузить страницу сразу после сворачивания — сохраняем немедленно (и правки из открытой панели тоже) */
 const flushSave=()=>{if(!db||!curProj||exporting)return;clearTimeout(saveTimer);try{saveProject()}catch(e){}};
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flushSave()});addEventListener('pagehide',flushSave);
-async function saveProject(){if(!db||!curProj)return;try{const ids=usedMedia(),mt=[];
+async function saveProject(){if(!db||!curProj)return;try{sessionStorage.setItem('tk-open',curProj.id)}catch(e){}try{const ids=usedMedia(),mt=[];
     for(const id of ids){const m=media[id],base=m.base||id;mt.push({id,base,kind:m.kind,name:m.name,type:(m.file||media[base]?.file)?.type||''});
       if(!curProj.stored.includes(base)){const f=m.file||media[base]?.file;if(f){await tx('files','readwrite',s=>s.put(f,curProj.id+'/'+base));curProj.stored.push(base)}}}
     let thumb=curProj.thumb;try{const c=document.createElement('canvas');c.width=180;c.height=Math.round(180*cv.height/cv.width);c.getContext('2d').drawImage((draw(),GL.on?glc:cv),0,0,c.width,c.height);thumb=c.toDataURL('image/jpeg',.6)}catch(e){}
@@ -1819,7 +1845,7 @@ async function saveProject(){if(!db||!curProj)return;try{const ids=usedMedia(),m
 async function listProjects(){if(!db)return[];return (await tx('projects','readonly',s=>s.getAll())||[]).sort((a,b)=>b.updated-a.updated)}
 function newProject(){curProj={id:nid('p'),name:'Проект '+new Date().toLocaleDateString('ru-RU'),updated:Date.now(),stored:[],media:[],state:null,thumb:''};
   for(const id in media)delete media[id];hid.innerHTML='';Object.assign(S,{clips:[],ov:[],audios:[],markers:[],ratio:'orig',muteMain:false});$('ratio').value=S.ratio;setRatio();undoS.length=redoS.length=0;sel=null;T=0;changed();closeProjects()}
-async function openProject(p){toast('Открываю…');for(const id in media)delete media[id];hid.innerHTML='';
+async function openProject(p){try{sessionStorage.setItem('tk-open',p.id)}catch(e){}toast('Открываю…');for(const id in media)delete media[id];hid.innerHTML='';
   const files={};for(const b of new Set(p.media.map(m=>m.base))){files[b]=await tx('files','readonly',s=>s.get(p.id+'/'+b))}
   for(const mm of p.media.filter(m=>m.id===m.base)){const f=files[mm.base];if(!f)continue;const file=f instanceof File?f:new File([f],mm.name,{type:mm.type});
     await new Promise(res=>{const url=URL.createObjectURL(file);if(mm.kind==='image'){const im=new Image();im.onload=()=>{media[mm.id]={kind:'image',el:im,url,dur:Infinity,thumb:url,name:mm.name,file,w:im.naturalWidth,h:im.naturalHeight};res()};im.onerror=res;im.src=url;return}
@@ -1842,8 +1868,12 @@ function closeProjects(){$('projects').classList.remove('on')}
 function confirmBox(text,yes){const d=$('dlg');d.innerHTML=`<div><p>${esc(text)}</p><button id="dN">${L_('cancel')}</button><button id="dY" class="red">${L_('delete')}</button></div>`;d.classList.add('on');$('dN').onclick=()=>d.classList.remove('on');$('dY').onclick=()=>{d.classList.remove('on');yes()}}
 function renameBox(p){const d=$('dlg');d.innerHTML=`<div><h3>${esc(L_('rename_project'))}</h3><input class="sheet-in" id="dI" value="${esc(p.name)}" maxlength="80"><button id="dN">${L_('cancel')}</button><button id="dY">${L_('save')}</button></div>`;d.classList.add('on');
   $('dN').onclick=()=>d.classList.remove('on');$('dY').onclick=async()=>{p.name=$('dI').value.trim()||p.name;await tx('projects','readwrite',s=>s.put(p));if(curProj?.id===p.id)curProj.name=p.name;d.classList.remove('on');showProjects()}}
-$('projBtn').onclick=async()=>{await saveProject();showProjects()};
-idb().then(async d=>{db=d;showProjects()}).catch(()=>{curProj=null;toast('Сохранение проектов недоступно в этом браузере')});
+$('projBtn').onclick=async()=>{try{sessionStorage.removeItem('tk-open')}catch(e){}await saveProject();showProjects()};
+idb().then(async d=>{db=d;
+  // если Safari сам перезагрузил вкладку (нехватка памяти и т. п.) — возвращаемся в тот же проект, а не на список
+  let last=null;try{last=sessionStorage.getItem('tk-open')}catch(e){}
+  if(last){const p=(await listProjects()).find(q=>q.id===last);if(p){openProject(p);toast('Вернулся в проект после перезагрузки страницы');return}}
+  showProjects()}).catch(()=>{curProj=null;toast('Сохранение проектов недоступно в этом браузере')});
 
 /* ================= Разное ================= */
 let tt;function toast(m){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),2200)}
@@ -1860,7 +1890,7 @@ addEventListener('keydown',e=>{if(e.target.tagName==='TEXTAREA'||e.target.tagNam
   if(e.key==='ArrowLeft')seekTo(T-1/30);if(e.key==='ArrowRight')seekTo(T+1/30)});
 setRatio();changed();loop();
 paintIcons();changed();$('play').innerHTML=ic('play');
-(function loadFonts(n){fetch('app-assets.json').then(r=>r.json()).then(a=>{A={...a,icons:{...a.icons,...A0.icons},str:{...a.str,...A0.str}};changed()}).catch(()=>{if(n<2)setTimeout(()=>loadFonts(n+1),1500)})})(0);
+(function loadFonts(n){fetch('app-assets.json').then(r=>r.json()).then(a=>{A={...a,icons:{...a.icons,...A0.icons},str:{...a.str,...A0.str}};changed();loadUserFonts()}).catch(()=>{if(n<2)setTimeout(()=>loadFonts(n+1),1500)})})(0);
 window.__selSet=o=>{sel=o;changed()};window.__snap=()=>snapState();window.__restore=s=>{restore(s);sel=null;changed()};window.__t=()=>({S,audDur,GL,SHP,sel,T,newText,ACT,media,seekTo,PX,PREV,pxScan,viewSheet,get mclk(){return mclk},draw,demuxAudio,previewBg,get bgCache(){return bgCache}});
 
 }
