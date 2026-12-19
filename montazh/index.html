@@ -303,9 +303,9 @@ const pxCanRT=()=>!!(window.MediaRecorder&&HTMLCanvasElement.prototype.captureSt
 const pxCan=()=>typeof VideoDecoder!=='undefined'&&typeof VideoEncoder!=='undefined'&&typeof MP4Box!=='undefined'&&typeof Mp4Muxer!=='undefined';
 function pxKey(m){const f=m?.file;return f?[f.name,f.size,f.lastModified,pxRes(),PREV.fps||0].join('|'):null}
 const baseM=id=>media[media[id]?.base||id];
-function pxEligible(m){const w=m?.w||m?.el?.videoWidth,h=m?.h||m?.el?.videoHeight;return m?.kind==='video'&&m.file&&w&&Math.min(w,h)>=pxRes()}
+function pxEligible(m){const w=m?.w||m?.el?.videoWidth,h=m?.h||m?.el?.videoHeight;return m?.kind==='video'&&m.file&&m.checked&&!m.converting&&m.el?.videoWidth&&w&&Math.min(w,h)>=pxRes()}
 /** Новые видео → ищем готовый прокси в кэше, иначе ставим в очередь (как ProxyRequest.isAutomatic в APK). */
-async function pxScan(){if(!pxCan()&&!pxCanRT())return;for(const id in media){const m=media[id];if(m.base||m.kind!=='video'||!m.file)continue;const k=pxKey(m);if(!k||PX.items[k])continue;
+async function pxScan(){if(!pxCan()&&!pxCanRT())return;for(const id in media){const m=media[id];if(m.base||m.kind!=='video'||!m.file||!m.checked||m.converting)continue;const k=pxKey(m);if(!k||PX.items[k])continue;
     const it=PX.items[k]={key:k,id,st:'none',p:0,name:m.name,url:null,size:0};
     const b=await pxLoad(k);if(b){it.url=URL.createObjectURL(b);it.size=b.size;it.st='ready';pxApply();pxRefresh();continue}
     if(PX.on&&pxEligible(m)){it.st='queued';PX.queue.push(it)}}
@@ -456,14 +456,17 @@ async function probeCodec(file){try{const mp=MP4Box.createFile();let info=null;m
 function frameIsBlack(el){try{const c=document.createElement('canvas');c.width=24;c.height=24;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(el,0,0,24,24);
   const d=g.getImageData(0,0,24,24).data;let mx=0;for(let i=0;i<d.length;i+=4)mx=Math.max(mx,d[i],d[i+1],d[i+2]);return mx<6}catch(e){return false}}
 const convDone=new Set();
-async function picCheck(m){if(m.kind!=='video'||m.base||!m.file||convDone.has(m.file))return;
-  let bad=!m.el.videoWidth;
+async function picCheck(m){if(m.kind!=='video'||m.base||!m.file||convDone.has(m.file)){m.checked=true;return}
+  try{await picCheck2(m)}finally{m.checked=true}}
+async function picCheck2(m){let bad=!m.el.videoWidth;
   if(!bad){const el=document.createElement('video');el.muted=true;el.playsInline=true;el.preload='auto';el.src=m.url;
     try{await new Promise((ok,no)=>{el.onloadeddata=ok;el.onerror=no;setTimeout(ok,4000)});el.currentTime=Math.min(1,(el.duration||2)/2);
       await new Promise(ok=>{el.onseeked=ok;setTimeout(ok,3000)});
-      if(frameIsBlack(el)){const codec=await probeCodec(m.file);bad=/^(hvc1|hev1|dvh1|dvhe)/i.test(codec)}}catch(e){}
+      // чёрными должны быть все три пробы (25/50/75%) — иначе это просто тёмный кадр, а не «браузер не видит картинку»
+      let black=frameIsBlack(el);for(const f of [.25,.75]){if(!black)break;el.currentTime=(el.duration||2)*f;await new Promise(ok=>{el.onseeked=ok;setTimeout(ok,3000)});black=frameIsBlack(el)}
+      if(black){const codec=await probeCodec(m.file);bad=/^(hvc1|hev1|dvh1|dvhe)/i.test(codec)}}catch(e){}
     el.removeAttribute('src');el.load()}
-  if(!bad)return;convDone.add(m.file);await convertForBrowser(m)}
+  if(!bad)return;convDone.add(m.file);m.converting=true;try{await convertForBrowser(m)}finally{m.converting=false}}
 let FF=null;
 function loadScript(src){return new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>no(new Error('не загрузился '+src));document.head.appendChild(s)})}
 async function loadFF(){if(FF)return FF;const base=new URL('ffmpeg/',location.href).href;
@@ -1638,7 +1641,9 @@ function markerSheet(){const srcName={project:'beats_source_project',music:'beat
 /** Звук файла в PCM. Сначала decodeAudioData; если браузер не справился (большой .MOV с iPhone и т. п.) —
     разбираем контейнер mp4box и декодируем дорожку AudioDecoder'ом (WebCodecs). */
 async function decodeOf(m){if(m.buf)return m.buf;const base=m.base?media[m.base]:m;if(base?.buf)return m.buf=base.buf;const f=m.file||base?.file;if(!f)return null;ensureAudio();
-  try{m.buf=await (actx||new AudioContext()).decodeAudioData(await f.arrayBuffer())}catch(e){console.warn('decodeAudioData',e);m.buf=null}
+  // большой файл целиком в память на iPhone не влезет — сначала потоковый разбор (mp4box + AudioDecoder)
+  if(f.size>150*1048576&&window.AudioDecoder)try{m.buf=await demuxAudio(f)}catch(e){m.buf=null}
+  if(!m.buf)try{m.buf=await (actx||new AudioContext()).decodeAudioData(await f.arrayBuffer())}catch(e){console.warn('decodeAudioData',e);m.buf=null}
   if(!m.buf)try{m.buf=await demuxAudio(f)}catch(e){console.warn('demuxAudio',e);m.buf=null}
   if(base&&m.buf)base.buf=m.buf;return m.buf}
 async function demuxAudio(file){if(!window.AudioDecoder||typeof MP4Box==='undefined')return null;
@@ -1803,6 +1808,9 @@ function idb(){return new Promise((res,rej)=>{try{const r=indexedDB.open('tracke
 const tx=(store,mode,fn)=>new Promise((res,rej)=>{const t=db.transaction(store,mode),s=t.objectStore(store),out=fn(s);t.oncomplete=()=>res(out?.result??out);t.onerror=()=>rej(t.error)});
 const usedMedia=()=>[...new Set([...S.clips.map(c=>c.src),...S.ov.filter(o=>o.src).map(o=>o.src),...S.audios.map(a=>a.src)])].filter(id=>media[id]);
 scheduleSave=()=>{if(!db||!curProj||exporting)return;clearTimeout(saveTimer);saveTimer=setTimeout(saveProject,1200)};
+/* Safari может выгрузить страницу сразу после сворачивания — сохраняем немедленно (и правки из открытой панели тоже) */
+const flushSave=()=>{if(!db||!curProj||exporting)return;clearTimeout(saveTimer);try{saveProject()}catch(e){}};
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flushSave()});addEventListener('pagehide',flushSave);
 async function saveProject(){if(!db||!curProj)return;try{const ids=usedMedia(),mt=[];
     for(const id of ids){const m=media[id],base=m.base||id;mt.push({id,base,kind:m.kind,name:m.name,type:(m.file||media[base]?.file)?.type||''});
       if(!curProj.stored.includes(base)){const f=m.file||media[base]?.file;if(f){await tx('files','readwrite',s=>s.put(f,curProj.id+'/'+base));curProj.stored.push(base)}}}
@@ -1853,7 +1861,7 @@ addEventListener('keydown',e=>{if(e.target.tagName==='TEXTAREA'||e.target.tagNam
 setRatio();changed();loop();
 paintIcons();changed();$('play').innerHTML=ic('play');
 (function loadFonts(n){fetch('app-assets.json').then(r=>r.json()).then(a=>{A={...a,icons:{...a.icons,...A0.icons},str:{...a.str,...A0.str}};changed()}).catch(()=>{if(n<2)setTimeout(()=>loadFonts(n+1),1500)})})(0);
-window.__t=()=>({S,audDur,GL,SHP,sel,T,newText,ACT,media,seekTo,PX,PREV,pxScan,viewSheet,get mclk(){return mclk},draw,demuxAudio,previewBg,get bgCache(){return bgCache}});
+window.__selSet=o=>{sel=o;changed()};window.__snap=()=>snapState();window.__restore=s=>{restore(s);sel=null;changed()};window.__t=()=>({S,audDur,GL,SHP,sel,T,newText,ACT,media,seekTo,PX,PREV,pxScan,viewSheet,get mclk(){return mclk},draw,demuxAudio,previewBg,get bgCache(){return bgCache}});
 
 }
 </script>
