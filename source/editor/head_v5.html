@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Монтаж">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#161819">
+<link rel="apple-touch-icon" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAALQAAAC0CAIAAACyr5FlAAADHklEQVR4Xu3dUW7aUBRFUafqFFAGEHX+A4qYSz9oSUSw8SHE9+K31n/V5ul4P0BN8nI4vE5wzS/HwhzjwDjIKQfKQU45UA5yyoFykFMOlIOccqAc5JQD5SCnHCgHOeVAOcgpB8pBTjlQDnLKgXKQUw6Ug5xyoBzklAPlIKccKAc55UA5yCkHykFOOVAOcsqBcpBTDpSDnHKgHOSUA+UgpxwoB7nf+R/5ccfj+4//HS29vf1p9e966fNrvIbdxFdNVtLlNYdlfNbkNOrL0eQgeqpNSHE5LGNZ7flUjqP2K38WhadUOQ6aK3vNsfxA1N61JRoeSM04Fg5iwFmsfJ+y/cn0ula2//q7aXUCjcbR6lwK9TmHgnEUvvx+atufW8E4rurzuHTQ5DS6jIOGjINZxoFxkFMOlIOccqAc5JQD5fhv+w+hn9eI5Tge301kjRHHcWIfN407jtM+TGTB0OM4J8RErjIOt4x3Kyu4ZS4oxyUTOTOO67wKmSbjmCchynHDyBMxjlXGvGWMY60BE2IcmaEmYhz3GOSWMY47jZAQ4/iWfU/EOB5gr7eMcTzGLhPS8YfUPqMm3/r8WMrxALtcxjQpx/fsdRYnrpU77XsWJ66Ve4ywDOWIDTIL10pmqFm4VgIDLsO1ctuYs3Ct3DDyLFwrSyzDtXKFWZz5EOyDWVzwIdg/lvGVcpjFrKHHoRbLxr1WLOOmEcthFisNVw7LWG+4cbCecTDLODAOcsqBcpBTDpSDnHLQvhx7/Ub1+zQ5jYJy+AD7PtufW8E45jR5XMr1OYdG4/A7ULqdwMvh8FryrCw/H9sntFzDAykbR7enpLOqR6XXtUIrleOoeiCeS+EpVY5j8j+/bylcxjSVvub4rM/7tyZqZ3FSXI6zDmfRR5PTqHy3MmfYijTZxFnHcdBEl2uFhoyDWcaBcZBTDpSDnHKgHOSUA+UgpxwoBznlQDnIKQfKQU45UA5yyoFykFMOlIOccqAc5JQD5SCnHCgHOeVAOcgpB8pBTjlQDnLKgXKQUw6Ug5xyoBzklAPlIKccKAc55UA5yCkHykHuL01Hqf85kYiCAAAAAElFTkSuQmCC">
+<title>Монтаж</title>
+<meta name="claude:search" content="Видеоредактор в браузере в стиле мобильного приложения Tracket: загрузите видео, фото и музыку, обрезайте и переставляйте клипы на таймлайне, добавляйте текст, слои, маркеры, отслеживание движения и сохраняйте ролик. Тёмный интерфейс со светлыми кнопками, курсор по центру таймлайна.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&family=Roboto+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+/* Цвета — тема Tracket из APK (wdb.a → ColorScheme): background, surface, surfaceBright, primary, onPrimary, onBackground, onSurfaceVariant, outlineVariant, secondary, tertiary, error */
+:root{color-scheme:dark;--bg:#161819;--panel:#1D1F20;--chip:#2B2F2F;--chip2:#1D1F20;--line:#49454F;--ink:#E6E0E9;--mute:#CAC4D0;--sel:#E6E2E2;--selink:#1C1B1F;--acc:#E6E2E2;--star:#1D9965;--sec:#1D9965;--ter:#C4500F;--err:#F2B8B5;--outline:#938F99}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 14px/20px Roboto,system-ui,sans-serif;letter-spacing:.25px;overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:none}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.ai{fill:currentColor;stroke:none;width:24px;height:24px;flex:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.it.lift{z-index:5;box-shadow:0 8px 20px #000a}
+.sphead{display:flex;align-items:center;gap:8px;height:56px;padding:8px 0;margin-bottom:8px}.sphead .ib{width:40px;height:40px;border-radius:20px;color:var(--ink)}
+.seg{flex:0 0 60%;margin:0 auto;display:flex;gap:8px}.seg button{flex:1;height:40px;border-radius:8px;background:var(--chip);color:var(--ink);font:500 14px/20px Roboto,system-ui,sans-serif;letter-spacing:.1px}.seg button.on{background:var(--sel);color:var(--selink)}
+.sphead .done{height:40px;padding:0 16px;border-radius:20px;background:var(--sel);color:var(--selink);font:500 14px Roboto,system-ui,sans-serif}
+#sps{width:100%;display:block}.spval{text-align:center;font:500 22px/28px Roboto,system-ui,sans-serif;margin:8px 0}.spscale{display:flex;justify-content:space-between;color:var(--mute);font:400 12px Roboto,system-ui,sans-serif}
+.sptiles{display:flex;gap:8px;overflow-x:auto;height:74px;align-items:center;background:var(--panel);border-radius:8px;padding:0 4px;scrollbar-width:none}.sptiles button{flex:none;width:48px;height:48px;border-radius:8px;background:#ffffff0d;overflow:hidden}.sptiles canvas{width:48px;height:48px}
+#crv{width:100%;height:190px;margin-top:8px;touch-action:none;background:var(--panel);border-radius:8px}
+.spdur{display:flex;align-items:center;justify-content:center;gap:4px;margin:12px 0 4px;font:400 14px/20px Roboto,system-ui,sans-serif}.spdur span{color:#E6E0E9cc}.spdur .ai{width:12px;height:12px;color:#E6E0E9cc}
+.pxcards{display:flex;gap:8px;overflow-x:auto;margin:12px 0 4px;padding-bottom:4px}
+.pxc{position:relative;flex:none;width:150px;height:190px;border-radius:10px;background:#1D1F20 center/cover no-repeat;overflow:hidden;border:1px solid rgba(230,224,233,.08)}
+.pxc:before{content:'';position:absolute;inset:0;background:linear-gradient(rgba(22,24,25,.7),transparent 35%,transparent 55%,rgba(22,24,25,.9))}
+.pxs{position:absolute;left:6px;top:6px;height:22px;padding:0 8px;border-radius:11px;background:rgba(0,0,0,.35);color:#fff;font-size:11px;font-weight:500;display:flex;align-items:center}
+.pxa{position:absolute;right:6px;top:5px;width:30px;height:30px;border-radius:15px;background:var(--ink);color:#1C1B1F;display:grid;place-items:center}
+.pxa .ai{width:18px;height:18px}
+.pxn{position:absolute;left:6px;right:6px;bottom:8px;display:flex;flex-direction:column;gap:2px;color:var(--ink)}
+.pxn b{font-size:12px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pxn small{font-size:10px;color:var(--mute)}
+.pxp{position:absolute;left:0;bottom:0;height:3px;background:#1D9965}
+.row.wide label{width:auto;flex:1}
+.txin{width:100%;box-sizing:border-box;background:var(--chip);color:var(--ink);border:0;border-radius:8px;padding:10px 12px;font:400 16px/22px Roboto,system-ui,sans-serif;resize:none;margin:4px 0 8px}
+.txcol{margin-left:auto;width:44px;height:32px;border:0;background:none;padding:0}
+.txtabs{flex-wrap:nowrap;overflow-x:auto}.txtabs .chip{flex:none}
+.txcrv{width:100%;height:170px;background:rgba(29,31,32,.5);border:1px solid rgba(230,224,233,.08);border-radius:10px;touch-action:none;display:block;margin:4px 0 8px}
+#txtpl b{margin-left:6px;opacity:.7}
+
+/* Режим редактирования как в APK: панель снизу компактная, превью остаётся видно над ней, таймлайн и тулбар прячутся */
+#edTop{display:none;position:absolute;inset:0;align-items:center;justify-content:center;pointer-events:none}
+#edTop b{font:500 16px/24px Roboto,system-ui,sans-serif;letter-spacing:.15px;color:var(--ink)}
+#edClose{position:absolute;left:0;top:0;width:56px;height:56px;pointer-events:auto}
+#edClose .ai{width:28px;height:28px}
+#top{position:relative}
+body.editing #edTop{display:flex}
+body.editing #projBtn,body.editing #ratioBtn,body.editing #exp{visibility:hidden}
+body.editing #tl,body.editing #tools{display:none}
+body.editing #stage{padding-bottom:var(--shH,0px)}
+body.editing #sheet{max-height:48dvh;box-shadow:0 -6px 24px #0006}
+body.editing #sheet h3{display:none}
+body.editing #sheet .grab{margin-bottom:8px}
+.fnt{height:42px}.fonts{grid-template-columns:repeat(auto-fill,minmax(104px,1fr));max-height:none}
+.anims{grid-template-columns:repeat(auto-fill,minmax(80px,1fr));max-height:none}.an{min-height:64px}
+/* Во весь экран (на iPhone canvas нельзя развернуть системно — делаем сами) */
+body.fs #top,body.fs #tl,body.fs #tools,body.fs #sheet{display:none}
+body.fs #app{background:#000}body.fs #stage{padding:0}body.fs #glc,body.fs #cv{border-radius:0}
+/* Нижний тулбар: кнопки одинаковой ширины, ~6.5 штук на экран (видно, что можно листать), подпись в 2 строки как в APK */
+#tools{gap:0;padding:8px 4px 0;height:64px}
+.tb{width:calc((100vw - 8px)/6.5);min-width:56px;height:58px;padding:0 2px;gap:4px}
+.tb span{max-width:100%;white-space:normal;line-height:13px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-word;hyphens:auto}
+.tb.back{width:48px;min-width:48px;height:56px;margin:0 6px 0 4px;border-radius:14px}
+#cv.vsel{outline:2px solid #fff;outline-offset:-2px;border-radius:0}
+
+/* «Готово» в каждой панели (справа вверху, как кнопка подтверждения в APK) */
+#edDone{position:absolute;right:12px;top:10px;height:36px;padding:0 16px;border-radius:18px;background:var(--sel);color:var(--selink);font:500 14px/20px Roboto,system-ui,sans-serif;pointer-events:auto}
+/* шрифты: две строки, листаются вбок — не занимают пол-экрана */
+.fonts.hscroll{display:grid;grid-auto-flow:column;grid-template-rows:repeat(2,40px);grid-auto-columns:118px;grid-template-columns:none;gap:8px;overflow-x:auto;overflow-y:hidden;max-height:none;scrollbar-width:none;padding-bottom:2px}
+.fonts.hscroll::-webkit-scrollbar{display:none}
+.fonts.hscroll .fnt{height:40px;border-radius:10px;padding:4px 8px}
+.fonts.hscroll .fp{max-width:100px;max-height:22px}
+/* компактные строки для Text Motion: подпись и значение сверху, ползунок под ними */
+.srow{margin:6px 0 2px}.srow div{display:flex;justify-content:space-between;font-size:13px;line-height:18px;color:var(--ink)}
+.srow div span{color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.srow output{font-weight:500;font-variant-numeric:tabular-nums}
+.srow input[type=range]{width:100%;height:28px;display:block}
+.hrow{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:4px 0 8px;flex-wrap:nowrap}.hrow::-webkit-scrollbar{display:none}
+.hrow .chip{height:32px;padding:0 12px;font-size:13px;border-radius:8px}
+.sublab{font-size:13px;color:var(--mute);margin:8px 0 2px}
+.crow{display:flex;align-items:center;justify-content:space-between;margin:6px 0;font-size:13px;color:var(--mute)}
+.srow div i,.crow i{display:flex;align-items:center;gap:8px;font-style:normal}
+.allb{height:22px;padding:0 7px;border-radius:11px;background:var(--chip);color:var(--mute);font:500 11px/22px Roboto,system-ui,sans-serif;white-space:nowrap}
+.allb:active{background:var(--sel);color:var(--selink)}
+.sublab .allb{margin-left:6px;vertical-align:middle}
+.linkrow{margin:-4px 0 6px}
+.mute{z-index:4;background:#161819d9;border-radius:20px}
+</style>
+</head>
+<body>
+<style>
+#app{display:flex;flex-direction:column;height:100dvh;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+#top{display:grid;grid-template-columns:56px 1fr 56px;align-items:center;height:56px;padding:0;flex:none}
+#top .ib{width:56px;height:56px;border-radius:28px}
+.ib{width:44px;height:44px;display:grid;place-items:center;border-radius:12px}
+.ib:disabled{opacity:.3}
+#ratioBtn{justify-self:center;display:flex;align-items:center;gap:0;height:40px;padding:0 8px;border-radius:8px;font:400 16px/24px Roboto,system-ui,sans-serif;letter-spacing:.5px;color:var(--ink)}
+#ratioBtn b{font-weight:400;padding:8px}
+#ratioBtn i{width:12px;height:16px;border:1.6px solid currentColor;border-radius:2px;margin:1px 0 0 0}
+#ratioBtn s{text-decoration:none;display:grid;width:16px;height:16px;margin-top:1px}#ratioBtn s .ai{width:16px;height:16px}
+#ratio{display:none}
+.row.wide label{width:auto;flex:1}
+</style>
+<div id="app">
+<header id="top">
+  <button class="ib" id="projBtn" title="Проекты" data-ic="arrow_back"></button>
+  <div id="edTop"><button class="ib" id="edClose" title="Свернуть" data-ic="expand_more"></button><b id="edTitle"></b><button id="edDone">Готово</button></div>
+  <button id="ratioBtn" title="Соотношение сторон"><i></i><b id="ratioLbl">Исходный</b><s data-ic="expand_more"></s></button>
+  <button class="ib" id="exp" title="Экспорт" data-ic="export"></button>
+  <select id="ratio"><option value="orig">orig</option><option value="9:16">9:16</option><option value="16:9">16:9</option><option value="1:1">1:1</option><option value="4:3">4:3</option><option value="3:2">3:2</option><option value="2:3">2:3</option><option value="4:5">4:5</option><option value="21:9">21:9</option><option value="9:21">9:21</option></select>
+</header>
+
+<style>
+#stage{flex:1;position:relative;display:flex;flex-direction:column;align-items:center;min-height:0;padding:4px 14px 0}
+#cvw{flex:1;display:flex;align-items:center;justify-content:center;width:100%;min-height:0}
+#stack{position:relative;line-height:0;max-width:100%;max-height:100%}#glc{position:absolute;left:0;top:0;width:100%;height:100%;border-radius:14px;pointer-events:none;background:#000}#cv{position:relative;z-index:1;max-width:100%;max-height:100%;background:transparent;border-radius:14px;touch-action:none}
+#ctrl{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;width:100%;height:40px;flex:none;margin:4px 0}
+#ctrl .ib{width:40px;height:40px;border-radius:20px;color:#fff;opacity:.9}#ctrl .ib:disabled{opacity:.5}
+#ctrl .l,#ctrl .r{display:flex;gap:0}#ctrl .l{padding-left:8px}#ctrl .r{justify-content:flex-end;padding-right:8px}#ctrl .m{display:flex;gap:8px;align-items:center}
+#play .ai{width:24px;height:24px}
+#empty{position:absolute;inset:0 0 52px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:24px}
+#empty h2{font-size:20px;font-weight:500;margin:0;color:#d0d0d4}
+#empty p{margin:0;color:var(--mute);max-width:300px;font-size:13px}
+#addFirst{height:46px;padding:0 22px;border-radius:12px;background:var(--sel);color:var(--selink);font-weight:500;display:flex;gap:6px;align-items:center}
+#tm{display:none}
+.row.wide label{width:auto;flex:1}
+</style>
+<section id="stage">
+  <div id="cvw"><div id="stack"><canvas id="glc"></canvas><canvas id="cv" width="720" height="1280"></canvas></div></div>
+  <div id="ctrl">
+    <div class="l"><button class="ib" id="fs" title="Во весь экран" data-ic="fullscreen"></button><button class="ib" id="eyeBtn" title="Настройки превью" data-ic="view_settings"></button></div>
+    <div class="m"><button class="ib" id="prevClip" title="Предыдущий клип" data-ic="skip_previous"></button><button class="ib" id="play" title="Воспроизвести" data-ic="play"></button><button class="ib" id="nextClip" title="Следующий клип" data-ic="skip_next"></button></div>
+    <div class="r"><button class="ib" id="undo" title="Отменить" data-ic="undo"></button><button class="ib" id="redo" title="Повторить" data-ic="redo"></button><button class="ib" id="shDone" title="Готово" data-ic="done"></button></div>
+  </div>
+  <span id="tm"></span>
+  <div id="empty">
+    <button id="addFirst"><span data-ic="add"></span>Добавить</button>
+  </div>
+</section>
+
+<style>
+#tl{height:244px;position:relative;background:var(--bg);overflow:hidden;touch-action:none;cursor:grab;flex:none}
+#tk{position:absolute;top:0;left:0;height:100%;will-change:transform}
+#center{position:absolute;top:22px;bottom:0;left:50%;width:2px;margin-left:-1px;background:#fff;pointer-events:none;z-index:5}
+#tc{position:absolute;top:0;left:0;right:0;height:22px;pointer-events:none;z-index:6;font:500 12px "Roboto Mono",ui-monospace,monospace;letter-spacing:0}
+#tc .a{position:absolute;right:calc(50% + 6px);top:2px;color:#fff;background:var(--bg);padding:0 4px 0 6px}#tc .b{position:absolute;left:calc(50% + 6px);top:2px;color:#ffffffb3;background:var(--bg);padding:0 6px 0 4px}
+#tc small{font-size:10px;margin-left:3px}#tc::after{content:"";position:absolute;left:50%;top:3px;height:16px;width:2px;margin-left:-1px;background:#fff}
+.rl{position:absolute;top:8px;height:8px;width:1px;background:#5a5a60;pointer-events:none}.rl.big{top:5px;height:12px;background:#8a8a90}
+.it{position:absolute;border-radius:8px;overflow:hidden;font:500 13px Roboto,system-ui,sans-serif;color:#fff;padding:0 10px;display:flex;align-items:center;white-space:nowrap}
+.it.v{background:#2a2a2e center/auto 100% repeat-x;padding:0;border-radius:8px}
+.it.v span{background:#00000059;padding:0 4px;height:16px;line-height:16px;border-radius:5px;margin:4px;align-self:flex-start;font:700 10px Roboto,system-ui,sans-serif;color:#fff}
+.it.o,.it.a{background-color:#3a3a3d;background-image:conic-gradient(#3f3f43 25%,#353538 0 50%,#3f3f43 0 75%,#353538 0);background-size:12px 12px}
+.it.o.video,.it.o.image{background:#33333a center/auto 100% repeat-x}
+.it.o.text span{font-size:17px;letter-spacing:.2px;text-shadow:0 1px 2px #000a}
+.it.o.video span,.it.o.image span{background:#00000059;padding:0 4px;height:16px;line-height:16px;border-radius:5px;font:700 10px Roboto,system-ui,sans-serif;color:#fff;position:absolute;left:4px;top:4px}
+.it.a canvas{position:absolute;inset:0;width:100%;height:100%;opacity:.9}.it.a span{position:relative;font-size:11px}
+.it.sel{box-shadow:inset 0 0 0 2px #fff;z-index:2;overflow:visible}
+.it .dur{position:absolute;left:4px;top:4px;height:16px;line-height:16px;padding:0 4px;border-radius:5px;background:#00000059;font:700 10px Roboto,system-ui,sans-serif;color:#fff;display:none}.it.sel .dur{display:block}
+.h{position:absolute;top:0;bottom:0;width:14px;background:#fff;display:none;align-items:center;justify-content:center;z-index:3}
+/* рамка выделения из APK (h80.g): белая 2dp, ручки 14dp, радиус 8 снаружи / 6 внутри, риска 2dp чёрная 20% на 25–75% высоты */
+.h::after{content:"";width:2px;height:50%;background:#00000033;border-radius:1px}
+.it.sel .h{display:flex}
+.h.s{left:-14px;border-radius:8px 0 0 8px}.h.e{right:-14px;border-radius:0 8px 8px 0}
+#snap{position:absolute;top:22px;bottom:0;width:2px;background:#ffd60a;display:none;z-index:4;pointer-events:none}
+#strip{position:absolute;display:none;gap:2px;z-index:6;pointer-events:none}
+#strip div{width:56px;height:56px;border-radius:8px;background:#2a2a2e center/cover;box-shadow:inset 0 0 0 1px #fff3;transition:transform .12s}
+#strip .drag{position:absolute;box-shadow:0 0 0 2px #fff,0 8px 20px #000a;transform:scale(1.08);transition:none}
+.mute{position:absolute;width:40px;height:40px;display:grid;place-items:center;color:#fff}
+.plus{position:absolute;width:28px;height:28px;border-radius:6px;background:var(--sel);color:var(--selink);display:grid;place-items:center;padding:2px}
+.plus .ai{width:24px;height:24px}
+.addrow{position:absolute;height:28px;border-radius:8px;color:var(--mute);font:500 11px Roboto,system-ui,sans-serif;display:flex;align-items:center;padding:0 10px;white-space:nowrap;background:#262629}
+.kd{position:absolute;bottom:3px;width:8px;height:8px;margin-left:-4px;background:#fff;transform:rotate(45deg);box-shadow:0 0 0 1px #000;pointer-events:none}
+.mk{position:absolute;top:0;height:22px;width:0;border-left:2px solid var(--c);pointer-events:none}.mk::after{content:"";position:absolute;top:13px;left:-5px;width:8px;height:8px;border-radius:50%;background:var(--c)}.mk.hit::after{border-radius:1px}.mk.bar{border-left-width:3px}.mk.bar::after{width:10px;height:10px;left:-6px;top:11px}.mk.section::after{border-radius:0;width:12px;height:8px;left:-1px;top:0}.mk.beat{border-left-style:dotted}
+.row.wide label{width:auto;flex:1}
+</style>
+<section id="tl"><div id="tk"></div><div id="tc"><span class="a" id="tcA"></span><span class="b" id="tcB"></span></div><div id="snap"></div><div id="strip"></div><div id="center"></div></section>
+
+<style>
+#tools{display:flex;gap:4px;overflow-x:auto;padding:12px 8px 0;height:72px;background:var(--bg);scrollbar-width:none;align-items:flex-start;flex:none;box-sizing:content-box}
+#tools::-webkit-scrollbar{display:none}
+.tb{flex:none;min-width:48px;height:48px;padding:0 4px;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:4px;font:400 12px/12px Roboto,system-ui,sans-serif;letter-spacing:.4px;color:var(--ink);text-align:center}
+.tb:disabled{opacity:.5}
+.tb .ai{width:24px;height:24px}.tb span{max-width:88px;white-space:nowrap}
+.tb:active{background:#ffffff10}.tb.red{color:#ff6b6b}
+.tb.back{min-width:38px;width:38px;height:40px;margin:4px 0 4px 4px;border-radius:12px;background:var(--chip2);justify-content:center;padding:0}
+.tb.back span{display:none}
+#sheet{position:fixed;left:0;right:0;bottom:0;background:var(--bg);border-radius:16px 16px 0 0;box-shadow:0 -10px 40px #0008;padding:8px 16px calc(18px + env(safe-area-inset-bottom));transform:translateY(105%);transition:transform .22s;z-index:20;max-height:72dvh;overflow:auto;touch-action:pan-y;user-select:text}
+#sheet.on{transform:none}
+#sheet .grab{display:block;width:44px;height:5px;border-radius:3px;background:#5a5a5e;margin:2px auto 12px}
+#sheet h3{margin:0 0 12px;font-size:17px;font-weight:500;display:flex;align-items:center;gap:8px}
+#sheet h3 button{margin-left:auto;height:40px;padding:0 16px;border-radius:20px;background:var(--sel);color:var(--selink);font-weight:500;font-size:13px}
+#sheet h4{margin:16px 0 8px;font-size:15px;font-weight:500}
+.row{display:flex;align-items:center;gap:12px;margin:10px 0}
+.row label{width:96px;color:#fff;font-size:14px;font-weight:500;flex:none}
+.row output{width:56px;text-align:right;font-weight:500;font-size:13px}
+.lbl{display:flex;justify-content:space-between;font-weight:500;font-size:16px;margin:18px 0 10px}.lbl small{font-size:14px;color:#c8c8cc}
+input[type=range]{flex:1;accent-color:#fff;height:32px}
+textarea,.sheet-in{width:100%;background:var(--chip2);color:var(--ink);border:1px solid #444448;border-radius:12px;padding:12px;font:500 16px Roboto,system-ui,sans-serif}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{flex:none;height:36px;padding:0 16px;border-radius:8px;background:var(--chip);font-weight:500;font-size:14px;letter-spacing:.1px;color:var(--ink)}
+.chip.on{background:var(--sel);color:var(--selink)}
+.chips.g4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}.chips.g5{display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}.chips.g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.chip.ico{width:46px;padding:0;display:grid;place-items:center}.chip .ai{width:22px;height:22px}
+.sw{width:34px;height:34px;border-radius:9px;border:3px solid #0000}.sw.on{border-color:#fff;box-shadow:inset 0 0 0 2px #000}
+.tabs{display:flex;gap:8px;overflow-x:auto;margin:0 -4px 12px;padding:0 4px;scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}
+.tab{flex:none;height:36px;padding:0 14px;border-radius:10px;font-weight:500;font-size:13px;background:var(--chip);color:#fff}.tab.on{background:var(--sel);color:var(--selink)}
+.fonts{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;max-height:44dvh;overflow:auto}
+.fnt{height:50px;border-radius:12px;background:var(--chip2);display:grid;place-items:center;padding:6px}.fnt.on{background:var(--sel)}.fnt.on .fp,.fnt.on .fp path{fill:#111}
+.fp{height:auto;max-height:26px;fill:#fff;stroke:none}.fp path{fill:#fff}
+.cats{margin-bottom:10px;overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none}.cats .chip{flex:none}
+.anims{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;max-height:34dvh;overflow:auto}
+.an{min-height:78px;border-radius:12px;background:var(--chip2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:6px;font-size:11px;font-weight:500;text-align:center;line-height:1.2}.an.on{background:var(--sel);color:var(--selink)}
+.tiles{display:flex;gap:10px;overflow-x:auto;scrollbar-width:none;padding-bottom:4px}.tile small{font-size:10px;font-weight:600;max-width:68px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.85}.tile.on{outline:2px solid #fff}.tile .ai{width:26px;height:26px}.tile{flex:none;width:74px;height:74px;border-radius:10px;background:#1D1F2080;box-shadow:inset 0 0 0 1px #E6E0E914;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-size:13px;font-weight:500}
+.tile i{display:block;border:2px solid currentColor;border-radius:3px}.tile.on{background:var(--sel);color:var(--selink)}
+.hint{color:var(--mute);font-size:12px;margin:8px 0 0;font-weight:600}
+.big{display:flex;align-items:center;justify-content:center;gap:6px;height:50px;padding:0 18px;border-radius:12px;background:var(--sel);color:var(--selink);font-weight:500;font-size:16px}
+#sheet .big{width:100%;margin-top:16px}
+.center{text-align:center;color:#d0d0d4;font-size:14px;margin-top:12px}
+.mrow{display:grid;grid-template-columns:40px 1fr 40px;gap:8px;align-items:center}.mrow>button{height:40px;border-radius:10px;background:var(--chip);display:grid;place-items:center}.mrow .mid{background:var(--sel);color:var(--selink);font-weight:500;display:flex;align-items:center;justify-content:center;gap:6px}
+.colors{display:flex;gap:8px;margin:12px 0;overflow-x:auto;scrollbar-width:none}.colors button{flex:none;width:40px;height:40px;border-radius:10px;border:3px solid #0000}.colors button.on{border-color:#fff}.colors .clr{background:var(--chip);display:grid;place-items:center}
+.ab{display:flex;align-items:center;justify-content:space-between;margin:12px 0 4px}.ab b{font-size:15px}.ab small{display:block;color:var(--mute);font-size:11px;font-weight:500}.ab .chip{background:var(--sel);color:var(--selink)}
+.tin{display:flex;align-items:center;gap:8px;background:var(--chip2);border:1px solid #444448;border-radius:12px;padding:0 12px;margin-bottom:12px}.tin .sheet-in{border:0;background:none;padding:12px 0}
+#crv{width:100%;height:auto;background:var(--chip2);border-radius:12px;touch-action:none}
+/* верхний снекбар из APK (jfh "top_snackbar", fs2): во всю ширину, радиус 22, фон #EDEAEA, текст #1C1B1F bodyMedium, высота от 56, тень 10dp */
+#toast{position:fixed;left:12px;right:12px;top:calc(8px + env(safe-area-inset-top));min-height:56px;display:flex;align-items:center;background:#EDEAEA;color:#1C1B1F;padding:14px 16px;border-radius:22px;font:400 14px/20px Roboto,system-ui,sans-serif;letter-spacing:.25px;box-shadow:0 6px 20px #0006;opacity:0;transform:translateY(-12px);transition:opacity .2s,transform .2s;pointer-events:none;z-index:50}
+#toast.on{opacity:1;transform:none}
+#ovl{position:fixed;inset:0;background:#000c;display:none;align-items:center;justify-content:center;z-index:40;padding:24px}
+#ovl.on{display:flex}
+#ovl>div{background:var(--panel);border-radius:20px;padding:22px;width:min(360px,100%);text-align:center}
+#ovl h3{margin:0 0 6px;font-size:20px}
+#ovl p{color:var(--mute);margin:0 0 14px;font-size:14px}
+#prog{height:8px;background:var(--chip2);border-radius:4px;overflow:hidden;margin-bottom:16px}
+#prog i{display:block;height:100%;width:0;background:#fff}
+#ovl button{height:46px;padding:0 20px;border-radius:12px;font-weight:500;margin:4px}
+#save{background:var(--sel);color:var(--selink)}#cl{background:var(--chip)}
+#hid{position:fixed;left:0;bottom:0;width:4px;height:4px;opacity:.01;overflow:hidden;pointer-events:none;z-index:-1}#hid video{width:4px;height:4px}
+/* Проекты — как экран «Проекты (N)» в приложении */
+#projects{position:fixed;inset:0;background:#111113;z-index:35;display:none;flex-direction:column;padding:calc(10px + env(safe-area-inset-top)) 14px calc(96px + env(safe-area-inset-bottom));overflow:auto;touch-action:pan-y}
+#projects.on{display:flex}
+.phead{display:flex;align-items:center;justify-content:space-between;height:64px;padding:0 22px;border-radius:32px;background:#1f1f22;border:1px solid #2a2a2e;margin-bottom:16px;flex:none}
+.phead h2{margin:0;font-size:24px;font-weight:500;color:#c9c9cd}.phead h2 span{color:#77777c}
+.star{width:28px;height:28px;color:var(--star);filter:drop-shadow(0 0 6px #27b4f580)}
+.plist{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.pc{background:#1f1f22;border-radius:16px;overflow:hidden;cursor:pointer;display:flex;flex-direction:column;padding-bottom:8px}.pc b{padding:8px 10px 0;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pc small{padding:0 10px;color:var(--mute);font-weight:600}
+.pt{aspect-ratio:3/4;background:#000 center/cover}.pa{display:flex;gap:6px;padding:6px 8px 0}.pa button{width:40px;height:36px;border-radius:10px;background:var(--chip);display:grid;place-items:center}
+.pempty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}.pempty h3{color:#8e8e93;font-size:20px;margin:0 0 8px;font-weight:500}.pempty p{margin:0;font-size:14px;font-weight:500;color:#6a6a70;max-width:280px}
+.fab{position:absolute;right:22px;bottom:calc(96px + env(safe-area-inset-bottom));width:56px;height:56px;border-radius:50%;background:#3a3a3d;display:grid;place-items:center;box-shadow:0 6px 20px #0008}.fab .ai{width:28px;height:28px}
+#projects .fab{position:fixed}
+.pnav{position:fixed;left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));height:60px;border-radius:30px;background:#1f1f22;border:1px solid #2a2a2e;display:grid;grid-template-columns:1fr 1fr 1fr;padding:6px}
+.pnav button{border-radius:24px;display:grid;place-items:center;color:#c9c9cd}.pnav button.on{background:#3a3a3d}
+#dlg{position:fixed;inset:0;background:#000b;z-index:45;display:none;align-items:center;justify-content:center;padding:24px}#dlg.on{display:flex}
+#dlg>div{background:var(--panel);border-radius:18px;padding:20px;width:min(340px,100%);text-align:center}#dlg button{height:44px;padding:0 18px;border-radius:12px;background:var(--chip);font-weight:500;margin:12px 4px 0}#dlg .red{background:#ff453a;color:#fff}#dlg #dY:not(.red){background:var(--sel);color:var(--selink)}
+.row.wide label{width:auto;flex:1}
+</style>
+<nav id="tools"></nav>
+</div>
+<div id="sheet"></div>
+<div id="toast"></div>
+<div id="ovl"><div><h3 id="oh">Экспорт</h3><p id="op"></p><div id="prog"><i></i></div><button id="save" hidden>Сохранить видео</button><button id="cl">Отмена</button></div></div>
+<div id="hid"></div>
+<section id="projects"></section>
+<div id="dlg"></div>
+<style>
+/* «Готово» — галочка рядом с панелью (в строке над панелью), вверху больше не нужна */
+#shDone{display:none}
+body.editing #edDone{display:none}
+body.editing #shDone{display:grid;place-items:center;width:44px;height:44px;border-radius:22px;margin-left:6px;background:var(--sel);color:var(--selink);opacity:1;box-shadow:0 2px 10px #0006}
+body.editing #shDone .ai{width:26px;height:26px}
+/* ===== Планшет в горизонтали (Redmi Pad 2: 11", 16:10): инструменты — колонка слева, панель — справа, таймлайн остаётся виден ===== */
+@media (orientation:landscape) and (min-width:900px){
+  :root{--side:min(420px,34vw)}
+  #app{display:grid;grid-template-columns:92px minmax(0,1fr);grid-template-rows:56px minmax(0,1fr) auto;grid-template-areas:"top top" "tools stage" "tools tl"}
+  #top{grid-area:top;grid-template-columns:56px 1fr 56px}
+  #stage{grid-area:stage;padding:6px 16px 0}
+  #tl{grid-area:tl}
+  #tools{grid-area:tools;flex-direction:column;align-items:stretch;overflow-x:hidden;overflow-y:auto;height:auto;padding:6px 6px 12px;gap:2px;box-sizing:border-box;border-right:1px solid #ffffff10}
+  .tb,#tools .tb{width:80px;min-width:0;height:66px;padding:8px 2px 0;justify-content:center;gap:6px;border-radius:14px}
+  #tools .tb .ai{width:26px;height:26px}
+  #tools .tb.back{height:52px}
+  #tools .tb:active{background:#ffffff14}
+  /* панель — справа на всю высоту под верхней строкой; превью и таймлайн не перекрываются */
+  #sheet{left:auto;right:0;top:56px;bottom:0;width:var(--side);max-height:none;border-radius:18px 0 0 0;transform:translateX(105%);padding:12px 18px 20px;box-shadow:-10px 0 40px #0008}
+  #sheet.on{transform:none}
+  #sheet .grab{display:none}
+  body.editing #sheet{max-height:none;box-shadow:-10px 0 40px #0008}
+  body.editing #app{padding-right:var(--side)}
+  body.editing #tl{display:block}
+  body.editing #tools{display:flex}
+  body.editing #stage{padding-bottom:0}
+  body.editing #edTop{display:none}
+  body.editing #projBtn,body.editing #ratioBtn,body.editing #exp{visibility:visible}
+  body.editing #sheet h3{display:flex;min-height:44px;margin:0 0 10px;padding-right:56px}
+  #sheet h3 button{display:none}
+  /* галочка — в шапке панели справа */
+  body.editing #shDone{position:fixed;top:62px;right:16px;z-index:22;margin:0}
+  #sheet .sphead{padding-right:56px}
+  #sheet .sphead .done{display:none}
+  /* крупнее цели для пальца на планшете */
+  #sheet .tabs,#sheet .hrow,#sheet .chips{flex-wrap:wrap;overflow:visible}
+  #sheet .chip{min-height:38px}
+  #sheet input[type=range]{height:32px}
+  #ctrl{height:48px}#ctrl .ib{width:48px;height:48px;border-radius:24px}
+  body.fs #app{padding-right:0;grid-template-columns:0 1fr}
+}
+@media (orientation:landscape) and (min-width:900px) and (max-height:700px){#tl{height:208px}}
+</style>
+<script src="mp4-muxer.js"></script>
+<script src="mp4box.js"></script>
+<script src="text-animation.js"></script>
+<input type="file" id="fMedia" accept="video/*,image/*" multiple hidden>
+<input type="file" id="fOverlay" accept="video/*,image/*" multiple hidden>
+<input type="file" id="fAudio" accept="audio/*,video/*" hidden>
+<input type="file" id="fReplace" accept="video/*,image/*" hidden>
+
